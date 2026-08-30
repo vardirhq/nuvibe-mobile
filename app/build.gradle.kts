@@ -5,6 +5,9 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val releaseVersionName = providers.gradleProperty("VERSION_NAME").orNull ?: "1.0"
+val releaseVersionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNull() ?: 1
+
 android {
     namespace = "dev.nuvibe.player"
     compileSdk = 35
@@ -13,17 +16,30 @@ android {
         applicationId = "dev.nuvibe.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = releaseVersionCode
+        versionName = releaseVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+    }
+
+    signingConfigs {
+        create("release") {
+            val storeFilePath = providers.gradleProperty("NUVIBE_KEYSTORE_FILE").orNull
+            if (!storeFilePath.isNullOrBlank()) {
+                storeFile = file(storeFilePath)
+            }
+            storePassword = providers.gradleProperty("NUVIBE_KEYSTORE_PASSWORD").orNull
+            keyAlias = providers.gradleProperty("NUVIBE_KEY_ALIAS").orNull
+            keyPassword = providers.gradleProperty("NUVIBE_KEY_PASSWORD").orNull
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
