@@ -22,7 +22,18 @@ import dev.nuvibe.player.data.settings.SettingsRepository
 import dev.nuvibe.player.data.settings.ThemeMode
 import dev.nuvibe.player.playback.PlayerController
 import dev.nuvibe.player.playback.PlayerUiState
+import dev.nuvibe.player.data.lyrics.LyricsRepository
+import dev.nuvibe.player.data.lyrics.LyricsState
+import dev.nuvibe.player.karaoke.KaraokeRepository
+import dev.nuvibe.player.karaoke.KaraokeState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -34,6 +45,8 @@ class NuvibeViewModel(
     private val playlistRepository: PlaylistRepository,
     private val settingsRepository: SettingsRepository,
     private val player: PlayerController,
+    private val lyricsRepository: LyricsRepository,
+    private val karaoke: KaraokeRepository,
 ) : ViewModel() {
 
     /** The full on-device library, before the user's hide filters are applied. */
@@ -63,6 +76,40 @@ class NuvibeViewModel(
 
     val recentAlbumIds: StateFlow<List<Long>> = settingsRepository.recentAlbumIds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val karaokeState: StateFlow<KaraokeState> = karaoke.state
+    val karaokeFinished: SharedFlow<Long> = karaoke.finished
+
+    /** Lyrics for the track playing now. A failed lookup is tried again when the track comes back. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val lyrics: StateFlow<LyricsState> = combine(
+        player.state.map { it.currentTrackId }.distinctUntilChanged(),
+        musicRepository.library,
+        settingsRepository.settings.map { it.lyricsOnline }.distinctUntilChanged(),
+    ) { id, lib, online -> Triple(id, id?.let { lib.track(it) }, online) }
+        // Looked up again only for another track, the setting, or the track turning up once the library loads.
+        .distinctUntilChanged { a, b -> a.first == b.first && (a.second == null) == (b.second == null) && a.third == b.third }
+        .map { (_, track, online) -> track to online }
+        .flatMapLatest { (track, online) ->
+            flow {
+                when {
+                    track == null -> emit(LyricsState.NotFound)
+                    !online -> emit(LyricsState.Off)
+                    else -> {
+                        emit(LyricsState.Loading)
+                        val result = try {
+                            lyricsRepository.lyricsFor(track)?.let { LyricsState.Found(it) } ?: LyricsState.NotFound
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            LyricsState.Failed("Couldn't reach the lyrics service.")
+                        }
+                        emit(result)
+                    }
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LyricsState.Loading)
 
     private var restored = false
 
@@ -122,6 +169,22 @@ class NuvibeViewModel(
     fun addToQueue(ids: List<Long>) = player.addToQueue(ids)
     fun removeFromQueue(index: Int) = player.removeFromQueue(index)
 
+    // ---- karaoke ----------------------------------------------------------
+
+    fun setKaraokeMode(on: Boolean) = player.setKaraokeMode(on)
+
+    /** Queues tracks to have their vocals removed ahead of time. */
+    fun prepareKaraoke(trackIds: List<Long>) {
+        val lib = musicRepository.library.value
+        karaoke.enqueue(trackIds.mapNotNull { lib.track(it) })
+    }
+
+    fun cancelKaraoke(trackId: Long) = karaoke.cancel(trackId)
+    fun cancelAllKaraoke() = karaoke.cancelAll()
+    fun deleteKaraokeVersion(track: Track) = karaoke.delete(track)
+    fun deleteAllKaraokeVersions() = karaoke.deleteAll()
+    fun deleteKaraokeModel() = karaoke.deleteModel()
+
     // ---- settings ---------------------------------------------------------
 
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { settingsRepository.setTheme(mode) }
@@ -129,6 +192,10 @@ class NuvibeViewModel(
     fun setSkipSilence(v: Boolean) = viewModelScope.launch { settingsRepository.setSkipSilence(v) }
     fun setPauseOnDisconnect(v: Boolean) = viewModelScope.launch { settingsRepository.setPauseOnDisconnect(v) }
     fun setHandleAudioFocus(v: Boolean) = viewModelScope.launch { settingsRepository.setHandleAudioFocus(v) }
+    fun setLyricsOnline(v: Boolean) = viewModelScope.launch {
+        settingsRepository.setLyricsOnline(v)
+        if (!v) lyricsRepository.clear()
+    }
 
     fun setFolderHidden(path: String, hidden: Boolean) =
         viewModelScope.launch { settingsRepository.setFolderHidden(path, hidden) }
@@ -157,7 +224,10 @@ class NuvibeViewModel(
             initializer {
                 val app = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]) as NuvibeApplication
                 val c = app.container
-                NuvibeViewModel(c.musicRepository, c.playlistRepository, c.settingsRepository, c.playerController)
+                NuvibeViewModel(
+                    c.musicRepository, c.playlistRepository, c.settingsRepository, c.playerController,
+                    c.lyricsRepository, c.karaokeRepository,
+                )
             }
         }
     }

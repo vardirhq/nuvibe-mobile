@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Nuvibe"
 include(":app")
+include(":stems")

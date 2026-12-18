@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nuvibe.player.data.model.Album
 import dev.nuvibe.player.data.model.Track
+import dev.nuvibe.player.karaoke.KaraokeState
 import dev.nuvibe.player.playback.PlayerUiState
 import dev.nuvibe.player.ui.components.AlbumArt
 import dev.nuvibe.player.ui.components.EqualizerBars
@@ -60,6 +62,8 @@ fun AlbumDetailScreen(
     onPlayAlbum: () -> Unit,
     onShuffleAlbum: () -> Unit,
     onTrackLongPress: (Track) -> Unit,
+    karaoke: KaraokeState,
+    onPrepareKaraoke: () -> Unit,
 ) {
     val colors = NuvibeTheme.colors
     NuvibeBackground {
@@ -114,7 +118,7 @@ fun AlbumDetailScreen(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(colors.accent)
                                 .clickableNoRipple(onPlayAlbum)
-                                .padding(horizontal = 24.dp, vertical = 11.dp),
+                                .padding(horizontal = 18.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -126,12 +130,32 @@ fun AlbumDetailScreen(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(colors.panel2)
                                 .clickableNoRipple(onShuffleAlbum)
-                                .padding(horizontal = 24.dp, vertical = 11.dp),
+                                .padding(horizontal = 18.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Rounded.Shuffle, null, tint = colors.text, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Shuffle", color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        }
+                        // Gets every song's vocal-free version made ahead of time, while you listen to anything.
+                        val ready = tracks.count { it.id in karaoke.ready }
+                        val pending = tracks.count { karaoke.isPending(it.id) }
+                        val label = when {
+                            tracks.isNotEmpty() && ready == tracks.size -> "Karaoke ready"
+                            pending > 0 -> "Preparing $pending"
+                            else -> "Karaoke"
+                        }
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(colors.panel2)
+                                .clickableNoRipple(onPrepareKaraoke)
+                                .padding(horizontal = 18.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Mic, null, tint = if (ready == tracks.size && ready > 0) colors.accent else colors.text, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(label, color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
                         }
                     }
                     Spacer(Modifier.height(20.dp))

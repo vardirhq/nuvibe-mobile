@@ -20,4 +20,6 @@ data class AppSettings(
     val skipSilence: Boolean = false,
     val pauseOnDisconnect: Boolean = true,
     val handleAudioFocus: Boolean = true,
+    /** Look lyrics up on LRCLIB (sends title, artist, album and length). */
+    val lyricsOnline: Boolean = true,
 )

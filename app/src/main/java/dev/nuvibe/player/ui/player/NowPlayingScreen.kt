@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -59,7 +60,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import dev.nuvibe.player.data.lyrics.LyricsState
 import dev.nuvibe.player.data.model.Library
+import dev.nuvibe.player.karaoke.KaraokeState
 import dev.nuvibe.player.data.model.Track
 import dev.nuvibe.player.playback.PlayerUiState
 import dev.nuvibe.player.ui.components.AlbumArt
@@ -88,10 +91,22 @@ fun NowPlayingScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onSeekToQueueIndex: (Int) -> Unit,
+    lyrics: LyricsState,
+    karaoke: KaraokeState,
+    onSetKaraoke: (Boolean) -> Unit,
+    onPrepareKaraoke: (List<Long>) -> Unit,
 ) {
     val colors = NuvibeTheme.colors
-    var tab by remember { mutableStateOf(NpTab.BARS) }
+    var tab by remember { mutableStateOf(if (playerState.karaokeMode) NpTab.LYRICS else NpTab.BARS) }
     var showQueue by remember { mutableStateOf(false) }
+    var showIntro by remember { mutableStateOf(false) }
+    val toggleKaraoke = {
+        when {
+            playerState.karaokeMode -> onSetKaraoke(false)
+            !karaoke.modelDownloaded -> showIntro = true
+            else -> { onSetKaraoke(true); tab = NpTab.LYRICS }
+        }
+    }
 
     NuvibeBackground {
         Column(
@@ -118,10 +133,18 @@ fun NowPlayingScreen(
                 ) {
                     CircleIcon(Icons.Rounded.KeyboardArrowDown, "Close", onClose)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("FROM ALBUM", color = colors.text3, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.8.sp)
+                        Text(if (playerState.karaokeMode) "KARAOKE" else "FROM ALBUM", color = colors.text3, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.8.sp)
                         Text("Now Playing", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    CircleIcon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", { showQueue = true })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircleIcon(
+                            Icons.Rounded.Mic,
+                            if (playerState.karaokeMode) "Turn karaoke off" else "Turn karaoke on",
+                            toggleKaraoke,
+                            active = playerState.karaokeMode,
+                        )
+                        CircleIcon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", { showQueue = true })
+                    }
                 }
             }
 
@@ -161,7 +184,23 @@ fun NowPlayingScreen(
                 when (tab) {
                     NpTab.BARS -> BarsStage(track, playerState.isPlaying)
                     NpTab.WAVEFORM -> WaveformStage(track, playerState.progress)
-                    NpTab.LYRICS -> LyricsStage()
+                    NpTab.LYRICS -> Column(Modifier.fillMaxSize()) {
+                        if (playerState.karaokeMode) {
+                            val upcoming = playerState.queueTrackIds
+                                .drop(playerState.queueTrackIds.indexOf(track.id) + 1)
+                                .filter { it !in karaoke.ready && !karaoke.isPending(it) }
+                            KaraokePanel(
+                                track = track,
+                                karaoke = karaoke,
+                                playingInstrumental = playerState.playingInstrumental,
+                                queueToPrepare = upcoming.size,
+                                onPrepareQueue = { onPrepareKaraoke(upcoming) },
+                                onRetry = { onPrepareKaraoke(listOf(track.id)) },
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        LyricsStage(lyrics, playerState, playerState.karaokeMode, onSeek, Modifier.weight(1f))
+                    }
                 }
             }
 
@@ -204,6 +243,13 @@ fun NowPlayingScreen(
                     ControlCircle(repeatIcon, "Repeat", 44.dp, iconSize = 21.dp, active = playerState.repeatMode != Player.REPEAT_MODE_OFF, onClick = onCycleRepeat)
                 }
             }
+        }
+
+        if (showIntro) {
+            KaraokeIntroDialog(
+                onConfirm = { showIntro = false; onSetKaraoke(true); tab = NpTab.LYRICS },
+                onDismiss = { showIntro = false },
+            )
         }
 
         if (showQueue) {
@@ -315,31 +361,6 @@ private fun WaveformStage(track: Track, progress: Float) {
 }
 
 @Composable
-private fun LyricsStage() {
-    val colors = NuvibeTheme.colors
-    Column(
-        Modifier.fillMaxWidth().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("♪", fontSize = 40.sp, color = colors.text3)
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "No lyrics for this track yet.",
-            color = colors.text2,
-            fontSize = 15.sp,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            "Lyrics embedded in your files will appear here.",
-            color = colors.text3,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-    }
-}
-
-@Composable
 private fun QueueOverlay(
     library: Library,
     playerState: PlayerUiState,
@@ -394,18 +415,18 @@ private fun QueueOverlay(
 }
 
 @Composable
-private fun CircleIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun CircleIcon(icon: ImageVector, label: String, onClick: () -> Unit, active: Boolean = false) {
     val colors = NuvibeTheme.colors
     Box(
         Modifier
             .size(38.dp)
             .clip(CircleShape)
-            .background(colors.panel2)
-            .border(1.dp, colors.border, CircleShape)
+            .background(if (active) colors.accent else colors.panel2)
+            .border(1.dp, if (active) colors.accent else colors.border, CircleShape)
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = colors.text, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = label, tint = if (active) Color.White else colors.text, modifier = Modifier.size(20.dp))
     }
 }
 
