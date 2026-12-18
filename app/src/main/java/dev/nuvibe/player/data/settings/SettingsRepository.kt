@@ -28,6 +28,7 @@ class SettingsRepository(private val context: Context) {
         val RECENT_ALBUMS = stringPreferencesKey("recent_album_ids")
         val HIDDEN_FOLDERS = stringSetPreferencesKey("hidden_folders")
         val HIDDEN_TRACKS = stringSetPreferencesKey("hidden_track_ids")
+        val LYRICS_ONLINE = booleanPreferencesKey("lyrics_online")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -37,6 +38,7 @@ class SettingsRepository(private val context: Context) {
             skipSilence = p[Keys.SKIP_SILENCE] ?: false,
             pauseOnDisconnect = p[Keys.PAUSE_DISCONNECT] ?: true,
             handleAudioFocus = p[Keys.AUDIO_FOCUS] ?: true,
+            lyricsOnline = p[Keys.LYRICS_ONLINE] ?: true,
         )
     }
 
@@ -59,6 +61,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSkipSilence(value: Boolean) = context.dataStore.edit { it[Keys.SKIP_SILENCE] = value }
     suspend fun setPauseOnDisconnect(value: Boolean) = context.dataStore.edit { it[Keys.PAUSE_DISCONNECT] = value }
     suspend fun setHandleAudioFocus(value: Boolean) = context.dataStore.edit { it[Keys.AUDIO_FOCUS] = value }
+    suspend fun setLyricsOnline(value: Boolean) = context.dataStore.edit { it[Keys.LYRICS_ONLINE] = value }
 
     suspend fun setFolderHidden(path: String, hidden: Boolean) = context.dataStore.edit { p ->
         val current = p[Keys.HIDDEN_FOLDERS] ?: emptySet()

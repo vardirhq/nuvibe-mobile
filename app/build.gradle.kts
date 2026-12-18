@@ -18,6 +18,8 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+        // ONNX Runtime ships a native library per ABI; 32-bit x86 phones are long gone.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     buildTypes {
@@ -83,4 +85,10 @@ dependencies {
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.accompanist.permissions)
+
+    // Karaoke: the vocals split (plain Kotlin, tested on the JVM) and ONNX Runtime to run its model.
+    implementation(project(":stems"))
+    implementation(libs.onnxruntime.android)
+
+    testImplementation(libs.junit)
 }

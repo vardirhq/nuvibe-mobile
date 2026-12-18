@@ -81,6 +81,18 @@ fun NuvibeApp(vm: NuvibeViewModel) {
         val playerState by vm.playerState.collectAsStateWithLifecycle()
         val playlists by vm.playlists.collectAsStateWithLifecycle()
         val recentAlbumIds by vm.recentAlbumIds.collectAsStateWithLifecycle()
+        val karaoke by vm.karaokeState.collectAsStateWithLifecycle()
+        val lyrics by vm.lyrics.collectAsStateWithLifecycle()
+        val context = androidx.compose.ui.platform.LocalContext.current
+        // Say when a prepared song is done.
+        LaunchedEffect(Unit) {
+            vm.karaokeFinished.collect { id ->
+                val title = rawLibrary.track(id)?.title ?: return@collect
+                if (playerState.currentTrackId != id) {
+                    android.widget.Toast.makeText(context, "Karaoke version ready: $title", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
 
         val audioPermissionName = if (Build.VERSION.SDK_INT >= 33) {
             Manifest.permission.READ_MEDIA_AUDIO
@@ -189,6 +201,12 @@ fun NuvibeApp(vm: NuvibeViewModel) {
                                     onSetFolderHidden = vm::setFolderHidden,
                                     onUnhideTrack = { vm.setTrackHidden(it, false) },
                                     onRescan = vm::rescan,
+                                    karaoke = karaoke,
+                                    karaokeTitle = { rawLibrary.track(it)?.title },
+                                    onSetLyricsOnline = vm::setLyricsOnline,
+                                    onStopKaraoke = vm::cancelAllKaraoke,
+                                    onDeleteKaraokeVersions = vm::deleteAllKaraokeVersions,
+                                    onDeleteKaraokeModel = vm::deleteKaraokeModel,
                                 )
                             }
                         }
@@ -238,6 +256,8 @@ fun NuvibeApp(vm: NuvibeViewModel) {
                             if (q.isNotEmpty()) vm.playTrackId(q.first(), q)
                         },
                         onTrackLongPress = { actionsTrack = it },
+                        karaoke = karaoke,
+                        onPrepareKaraoke = { vm.prepareKaraoke(album.trackIds) },
                     )
                 }
             }
@@ -261,6 +281,10 @@ fun NuvibeApp(vm: NuvibeViewModel) {
                         onToggleShuffle = vm::toggleShuffle,
                         onCycleRepeat = vm::cycleRepeat,
                         onSeekToQueueIndex = vm::seekToQueueIndex,
+                        lyrics = lyrics,
+                        karaoke = karaoke,
+                        onSetKaraoke = vm::setKaraokeMode,
+                        onPrepareKaraoke = vm::prepareKaraoke,
                     )
                 }
             }
@@ -278,6 +302,10 @@ fun NuvibeApp(vm: NuvibeViewModel) {
                     onCreatePlaylistWithTrack = { vm.createPlaylist(track.album, listOf(track.id)) },
                     onHideTrack = { vm.setTrackHidden(track.id, true) },
                     onEditMetadata = { editTrack = track },
+                    karaoke = karaoke,
+                    onPrepareKaraoke = { vm.prepareKaraoke(listOf(track.id)) },
+                    onCancelKaraoke = { vm.cancelKaraoke(track.id) },
+                    onDeleteKaraoke = { vm.deleteKaraokeVersion(track) },
                 )
             }
 

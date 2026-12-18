@@ -16,6 +16,8 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nuvibe.player.data.model.Playlist
 import dev.nuvibe.player.data.model.Track
+import dev.nuvibe.player.karaoke.KaraokeState
 import dev.nuvibe.player.ui.components.AlbumArt
 import dev.nuvibe.player.ui.components.clickableNoRipple
 import dev.nuvibe.player.ui.theme.NuvibeTheme
@@ -55,6 +58,10 @@ fun TrackActionsSheet(
     onCreatePlaylistWithTrack: () -> Unit,
     onHideTrack: () -> Unit,
     onEditMetadata: () -> Unit,
+    karaoke: KaraokeState,
+    onPrepareKaraoke: () -> Unit,
+    onCancelKaraoke: () -> Unit,
+    onDeleteKaraoke: () -> Unit,
 ) {
     val colors = NuvibeTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -82,6 +89,14 @@ fun TrackActionsSheet(
                 ActionItem(Icons.AutoMirrored.Rounded.QueueMusic, "Add to queue") { onAddToQueue(); onDismiss() }
                 ActionItem(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to playlist") { picking = true }
                 ActionItem(Icons.Rounded.Album, "Go to album") { onGoToAlbum(); onDismiss() }
+                when {
+                    track.id in karaoke.ready ->
+                        ActionItem(Icons.Rounded.MicOff, "Delete karaoke version") { onDeleteKaraoke(); onDismiss() }
+                    karaoke.isPending(track.id) ->
+                        ActionItem(Icons.Rounded.MicOff, "Stop preparing karaoke version") { onCancelKaraoke(); onDismiss() }
+                    else ->
+                        ActionItem(Icons.Rounded.Mic, "Prepare karaoke version") { onPrepareKaraoke(); onDismiss() }
+                }
                 ActionItem(Icons.Rounded.Edit, "Edit details") { onEditMetadata(); onDismiss() }
                 ActionItem(Icons.Rounded.VisibilityOff, "Hide track") { onHideTrack(); onDismiss() }
             } else {

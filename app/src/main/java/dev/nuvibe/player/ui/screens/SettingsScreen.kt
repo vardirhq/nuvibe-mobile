@@ -57,6 +57,7 @@ import dev.nuvibe.player.data.settings.AccentColor
 import dev.nuvibe.player.data.settings.AppSettings
 import dev.nuvibe.player.data.settings.ThemeMode
 import dev.nuvibe.player.ui.components.NuvibeLogo
+import dev.nuvibe.player.karaoke.KaraokeState
 import dev.nuvibe.player.ui.components.OverlineLabel
 import dev.nuvibe.player.ui.components.clickableNoRipple
 import dev.nuvibe.player.ui.theme.Display
@@ -79,6 +80,12 @@ fun SettingsScreen(
     onSetFolderHidden: (String, Boolean) -> Unit,
     onUnhideTrack: (Long) -> Unit,
     onRescan: () -> Unit,
+    karaoke: KaraokeState,
+    karaokeTitle: (Long) -> String?,
+    onSetLyricsOnline: (Boolean) -> Unit,
+    onStopKaraoke: () -> Unit,
+    onDeleteKaraokeVersions: () -> Unit,
+    onDeleteKaraokeModel: () -> Unit,
 ) {
     val colors = NuvibeTheme.colors
     val context = LocalContext.current
@@ -104,7 +111,7 @@ fun SettingsScreen(
         )
 
         OverlineLabel("Appearance", Modifier.padding(bottom = 11.dp))
-        Card {
+        SettingsCard {
             RowBetween(
                 title = "Theme",
                 subtitle = if (dark) "Dark · easy on late nights" else "Light · warm paper tones",
@@ -141,15 +148,27 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(22.dp))
         OverlineLabel("Playback", Modifier.padding(bottom = 11.dp))
-        Card {
+        SettingsCard {
             ToggleRow("Skip silence", "Trim quiet gaps between and inside tracks", settings.skipSilence, divider = true, onToggle = onSetSkipSilence)
             ToggleRow("Pause on disconnect", "Stop when headphones or Bluetooth unplug", settings.pauseOnDisconnect, divider = true, onToggle = onSetPauseOnDisconnect)
             ToggleRow("Respect other apps", "Pause or duck for calls, alarms and assistants", settings.handleAudioFocus, divider = false, onToggle = onSetHandleAudioFocus)
         }
 
         Spacer(Modifier.height(22.dp))
+        OverlineLabel("Lyrics & karaoke", Modifier.padding(bottom = 11.dp))
+        KaraokeSettings(
+            settings = settings,
+            karaoke = karaoke,
+            karaokeTitle = karaokeTitle,
+            onSetLyricsOnline = onSetLyricsOnline,
+            onStop = onStopKaraoke,
+            onDeleteVersions = onDeleteKaraokeVersions,
+            onDeleteModel = onDeleteKaraokeModel,
+        )
+
+        Spacer(Modifier.height(22.dp))
         OverlineLabel("Library", Modifier.padding(bottom = 11.dp))
-        Card {
+        SettingsCard {
             val spin = rememberInfiniteTransition(label = "rescan")
             val angle by spin.animateFloat(
                 initialValue = 0f,
@@ -386,7 +405,7 @@ private fun prettyPath(path: String): String = path
     .ifBlank { "Internal storage" }
 
 @Composable
-private fun Card(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+internal fun SettingsCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val colors = NuvibeTheme.colors
     Column(
         Modifier
@@ -431,7 +450,7 @@ private fun SegChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ToggleRow(title: String, subtitle: String, checked: Boolean, divider: Boolean, onToggle: (Boolean) -> Unit) {
+internal fun ToggleRow(title: String, subtitle: String, checked: Boolean, divider: Boolean, onToggle: (Boolean) -> Unit) {
     val colors = NuvibeTheme.colors
     Row(
         Modifier

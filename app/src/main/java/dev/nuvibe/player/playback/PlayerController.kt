@@ -2,6 +2,7 @@ package dev.nuvibe.player.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -9,6 +10,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import dev.nuvibe.player.data.MusicRepository
 import dev.nuvibe.player.data.settings.SettingsRepository
+import dev.nuvibe.player.karaoke.KaraokeRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +31,10 @@ data class PlayerUiState(
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val queueTrackIds: List<Long> = emptyList(),
+    /** Karaoke mode: tracks play without their vocals once they've been split. */
+    val karaokeMode: Boolean = false,
+    /** The current item is playing its vocal-free version. */
+    val playingInstrumental: Boolean = false,
 ) {
     val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
@@ -41,6 +47,7 @@ class PlayerController(
     private val context: Context,
     private val musicRepository: MusicRepository,
     private val settingsRepository: SettingsRepository,
+    private val karaoke: KaraokeRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var controller: MediaController? = null
@@ -49,6 +56,7 @@ class PlayerController(
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     private var lastPersistedTrackId: Long? = null
+    private var lastKaraokeTrackId: Long? = null
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -64,6 +72,8 @@ class PlayerController(
             syncState()
             startPositionLoop()
         }, ContextCompat.getMainExecutor(context))
+        // A split that finishes while its track is playing takes over at once.
+        scope.launch { karaoke.finished.collect { applyKaraoke(force = true) } }
     }
 
     fun release() {
@@ -163,6 +173,51 @@ class PlayerController(
         return trackIds.mapNotNull { lib.track(it)?.toMediaItem() }
     }
 
+    // ---- karaoke ----------------------------------------------------------
+
+    /**
+     * Turns karaoke mode on or off. On, the current track plays its vocal-free
+     * version if it has one; if not, it keeps playing as it is while it's split
+     * (and the next track after it), and switches over when ready.
+     */
+    fun setKaraokeMode(on: Boolean) {
+        if (_state.value.karaokeMode == on) return
+        _state.value = _state.value.copy(karaokeMode = on)
+        applyKaraoke(force = true)
+    }
+
+    /** Puts the current item in step with karaoke mode. [force]: even if the track hasn't changed. */
+    private fun applyKaraoke(force: Boolean = false) {
+        val c = controller ?: return
+        val item = c.currentMediaItem ?: return
+        val index = c.currentMediaItemIndex
+        val id = item.mediaId.toLongOrNull() ?: return
+        if (!force && id == lastKaraokeTrackId) return
+        lastKaraokeTrackId = id
+        val lib = musicRepository.library.value
+        val track = lib.track(id) ?: return
+        if (_state.value.karaokeMode) {
+            val file = karaoke.instrumental(track)
+            when {
+                file != null && !item.isInstrumental -> swap(c, index, track.toMediaItem(Uri.fromFile(file)))
+                file == null -> {
+                    val next = (index + 1).takeIf { it < c.mediaItemCount }
+                        ?.let { lib.track(c.getMediaItemAt(it).mediaId.toLongOrNull() ?: -1) }
+                    karaoke.enqueue(listOfNotNull(track, next), first = true)
+                }
+            }
+        } else if (item.isInstrumental) {
+            swap(c, index, track.toMediaItem())
+        }
+    }
+
+    /** Replaces the item at [index] and carries on from the same moment. */
+    private fun swap(c: MediaController, index: Int, item: MediaItem) {
+        val position = c.currentPosition
+        c.replaceMediaItem(index, item)
+        c.seekTo(index, position)
+    }
+
     // ---- state mirroring --------------------------------------------------
 
     private fun syncState() {
@@ -183,8 +238,10 @@ class PlayerController(
             shuffle = c.shuffleModeEnabled,
             repeatMode = c.repeatMode,
             queueTrackIds = queue,
+            playingInstrumental = current?.isInstrumental == true,
         )
         persist(trackId)
+        applyKaraoke()
     }
 
     private fun startPositionLoop() {

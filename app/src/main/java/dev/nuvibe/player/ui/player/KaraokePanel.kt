@@ -1,0 +1,174 @@
+package dev.nuvibe.player.ui.player
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.nuvibe.player.data.model.Track
+import dev.nuvibe.player.karaoke.KaraokeJob
+import dev.nuvibe.player.karaoke.KaraokeState
+import dev.nuvibe.player.karaoke.KaraokeText
+import dev.nuvibe.player.karaoke.ModelStore
+import dev.nuvibe.player.ui.components.EqualizerBars
+import dev.nuvibe.player.ui.components.clickableNoRipple
+import dev.nuvibe.player.ui.theme.NuvibeTheme
+import kotlinx.coroutines.delay
+
+/** Things to read while the vocals come out, one at a time. */
+private val waitingNotes = listOf(
+    "Warm up with the original: the lyrics are right below.",
+    "It switches to the vocal-free version by itself, right where you are.",
+    "Each song is split once and kept, so next time it's instant.",
+    "Everything happens on this phone. Your music never leaves it.",
+    "Tip: open an album and tap Karaoke to get the whole thing ready.",
+    "The model listens for the voice in every slice of the song, 7.8 seconds at a time.",
+)
+
+/**
+ * The karaoke strip above the lyrics: what's happening to the vocals of the
+ * song playing now, with progress, time left and something to read.
+ */
+@Composable
+fun KaraokePanel(
+    track: Track,
+    karaoke: KaraokeState,
+    playingInstrumental: Boolean,
+    queueToPrepare: Int,
+    onPrepareQueue: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val colors = NuvibeTheme.colors
+    val job = karaoke.current?.takeIf { it.trackId == track.id }
+    val failed = karaoke.failed[track.id]
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(colors.panel)
+            .border(1.dp, colors.border, RoundedCornerShape(18.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        when {
+            playingInstrumental -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Mic, null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Vocals off · your turn to sing", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                EqualizerBars(playing = true, color = colors.accent)
+            }
+            failed != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(failed, color = colors.text2, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                TextButton(onRetry) { Text("Try again") }
+            }
+            job != null -> Working(job)
+            karaoke.isPending(track.id) -> {
+                val ahead = karaoke.current?.title
+                Text("Up next for karaoke", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (ahead != null) "Finishing “$ahead” first." else "Starting…",
+                    color = colors.text2,
+                    fontSize = 12.5.sp,
+                )
+            }
+            else -> Text("Getting ready…", color = colors.text2, fontSize = 13.sp)
+        }
+        if (queueToPrepare > 0) {
+            Text(
+                if (queueToPrepare == 1) "Get the next song ready too" else "Get the next $queueToPrepare songs ready too",
+                color = colors.accent,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp).clickableNoRipple(onPrepareQueue),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Working(job: KaraokeJob) {
+    val colors = NuvibeTheme.colors
+    val title = when (job.phase) {
+        KaraokeJob.Phase.DOWNLOADING_MODEL -> "Fetching the vocals model"
+        KaraokeJob.Phase.READING -> "Listening to the song"
+        KaraokeJob.Phase.REMOVING_VOCALS -> "Removing the vocals"
+        KaraokeJob.Phase.SAVING -> "Saving your karaoke version"
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Mic, null, tint = colors.accent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(title, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(KaraokeText.phase(job), color = colors.text2, fontSize = 12.sp)
+    }
+    val shown by animateFloatAsState(job.fraction, label = "karaokeProgress")
+    Box(
+        Modifier
+            .padding(top = 10.dp)
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(colors.bar),
+    ) {
+        Box(Modifier.fillMaxWidth(shown).fillMaxHeight().clip(RoundedCornerShape(999.dp)).background(colors.accent))
+    }
+    var note by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(7_000)
+            note = (note + 1) % waitingNotes.size
+        }
+    }
+    AnimatedContent(note, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "karaokeNote") { i ->
+        Text(waitingNotes[i], color = colors.text2, fontSize = 12.5.sp, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/** Asked once, the first time karaoke is turned on, before the model is downloaded. */
+@Composable
+fun KaraokeIntroDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Mic, null) },
+        title = { Text("Karaoke mode") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Nuvibe takes the vocals out of your songs, right on this phone. Your music is never uploaded.")
+                Text("The first time, it downloads the vocals model (${ModelStore.APPROX_MB} MB). Each song takes a few minutes once, and is kept afterwards.")
+                Text("Meanwhile the song plays as usual with its lyrics, and switches over by itself when it's ready.")
+            }
+        },
+        confirmButton = { TextButton(onConfirm) { Text("Turn on") } },
+        dismissButton = { TextButton(onDismiss) { Text("Not now") } },
+    )
+}
