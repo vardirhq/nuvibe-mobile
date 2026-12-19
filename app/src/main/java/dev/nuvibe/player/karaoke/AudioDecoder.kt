@@ -97,24 +97,21 @@ object AudioDecoder {
                 }
             }
             val o = codec.dequeueOutputBuffer(info, TIMEOUT_US)
-            when {
-                o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                    val f = codec.outputFormat
-                    rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                    channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                    encoding = if (f.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
-                        f.getInteger(MediaFormat.KEY_PCM_ENCODING)
-                    } else {
-                        AudioFormat.ENCODING_PCM_16BIT
-                    }
+            if (o >= 0) {
+                // Each buffer's own format: some decoders change it without saying so first.
+                val f = codec.getOutputFormat(o)
+                rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                encoding = if (f.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                    f.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                } else {
+                    AudioFormat.ENCODING_PCM_16BIT
                 }
-                o >= 0 -> {
-                    val buf = codec.getOutputBuffer(o)!!
-                    buf.position(info.offset).limit(info.offset + info.size)
-                    frames += write(buf.slice().order(ByteOrder.nativeOrder()), encoding, channels, sink, bytes)
-                    codec.releaseOutputBuffer(o, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
-                }
+                val buf = codec.getOutputBuffer(o)!!
+                buf.position(info.offset).limit(info.offset + info.size)
+                frames += write(buf.slice().order(ByteOrder.nativeOrder()), encoding, channels, sink, bytes)
+                codec.releaseOutputBuffer(o, false)
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
             }
         }
         if (frames == 0L) throw IOException("Couldn't decode this file.")
