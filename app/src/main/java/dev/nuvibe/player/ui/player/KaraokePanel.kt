@@ -49,7 +49,7 @@ import kotlinx.coroutines.delay
 
 /** Things to read while the vocals come out, one at a time. */
 private val waitingNotes = listOf(
-    "Warm up with the original: the lyrics are right below.",
+    "Warm up now: a quick filter has the vocal turned down, and the lyrics are right below.",
     "It switches to the vocal-free version by itself, right where you are.",
     "Each song is split once and kept, so next time it's instant.",
     "Everything happens on this phone. Your music never leaves it.",
@@ -103,6 +103,14 @@ fun KaraokePanel(
                 )
             }
             else -> Text("Getting ready…", color = colors.text2, fontSize = 13.sp)
+        }
+        if (!playingInstrumental) {
+            Text(
+                if (failed != null) "A quick filter is turning the lead vocal down instead." else "Until then, a quick filter turns the lead vocal down.",
+                color = colors.text3,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
         if (queueToPrepare > 0) {
             Text(
@@ -165,7 +173,7 @@ fun KaraokeIntroDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Nuvibe takes the vocals out of your songs, right on this phone. Your music is never uploaded.")
                 Text("The first time, it downloads the vocals model (${ModelStore.APPROX_MB} MB). Each song takes a few minutes once, and is kept afterwards.")
-                Text("Meanwhile the song plays as usual with its lyrics, and switches over by itself when it's ready.")
+                Text("Meanwhile a quick filter turns the lead vocal down, and the song switches to the clean version by itself when it's ready.")
             }
         },
         confirmButton = { TextButton(onConfirm) { Text("Turn on") } },

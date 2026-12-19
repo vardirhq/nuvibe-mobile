@@ -184,6 +184,12 @@ class PlayerController(
         if (_state.value.karaokeMode == on) return
         _state.value = _state.value.copy(karaokeMode = on)
         applyKaraoke(force = true)
+        updateVocalFilter(controller?.currentMediaItem)
+    }
+
+    /** The quick filter turns the vocal down in karaoke mode until the AI version takes over. */
+    private fun updateVocalFilter(playing: MediaItem?) {
+        VocalFilter.enabled = _state.value.karaokeMode && playing != null && !playing.isInstrumental
     }
 
     /** Puts the current item in step with karaoke mode. [force]: even if the track hasn't changed. */
@@ -214,6 +220,7 @@ class PlayerController(
     /** Replaces the item at [index] and carries on from the same moment. */
     private fun swap(c: MediaController, index: Int, item: MediaItem) {
         val position = c.currentPosition
+        updateVocalFilter(item)
         c.replaceMediaItem(index, item)
         c.seekTo(index, position)
     }
@@ -242,6 +249,7 @@ class PlayerController(
         )
         persist(trackId)
         applyKaraoke()
+        updateVocalFilter(c.currentMediaItem)
     }
 
     private fun startPositionLoop() {

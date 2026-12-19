@@ -34,7 +34,9 @@ bars / waveform / lyrics views, and a floating mini player.
   phone: nothing is uploaded. It runs the Demucs v4 model (htdemucs_6s, by Meta,
   MIT) that [Lacquer](https://github.com/vardirhq/lacquer) exports, downloaded
   once (58 MB). A song is split once (a few minutes) and its vocal-free version
-  is kept, so it's instant afterwards. Meanwhile the original plays with its
+  is kept, so it's instant afterwards. Meanwhile a quick filter turns the lead
+  vocal down (it cancels what's in the middle of the stereo mix and keeps the
+  bass; mono songs are left alone), and the song plays with its
   lyrics, with progress and time left, and switches over at the same moment when
   ready. Songs, albums and the rest of the queue can be prepared ahead of time
   while you listen to anything else; they're split one at a time in a
