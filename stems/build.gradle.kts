@@ -22,6 +22,6 @@ dependencies {
 tasks.test {
     // The model test runs when NUVIBE_STEMS_MODEL points at a downloaded model file.
     environment("NUVIBE_STEMS_MODEL", System.getenv("NUVIBE_STEMS_MODEL") ?: "")
-    maxHeapSize = "2g"
+    maxHeapSize = (findProperty("stemsTestHeap") as String?) ?: "2g"
     testLogging { events("passed", "skipped", "failed"); showStandardStreams = true }
 }

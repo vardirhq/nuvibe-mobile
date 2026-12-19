@@ -36,7 +36,10 @@ class ModelTest {
                 at += c
             }) { d, t -> println("segment $d of $t") }
             val seconds = (System.nanoTime() - start) / 1e9
-            println("12 s of 48 kHz audio split in ${"%.1f".format(seconds)} s")
+            val rt = Runtime.getRuntime()
+            val peak = java.io.File("/proc/self/status").takeIf { it.exists() }?.readLines()
+                ?.firstOrNull { it.startsWith("VmHWM") }?.trim()
+            println("12 s of 48 kHz audio split in ${"%.1f".format(seconds)} s; heap limit ${rt.maxMemory() / 1_000_000} MB; peak $peak")
             assertEquals(src.length, at)
             assertTrue(finite)
         }

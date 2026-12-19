@@ -8,7 +8,10 @@ import dev.nuvibe.player.data.model.Track
 import dev.nuvibe.stems.OrtSegmentModel
 import dev.nuvibe.stems.ResampledSource
 import dev.nuvibe.stems.Separator
+import android.util.Log
+import dev.nuvibe.player.CrashLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,7 +39,13 @@ class KaraokeRepository(
     private val context: Context,
     private val music: MusicRepository,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Anything unexpected in the queue is logged and dropped, never allowed to close the app. */
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e ->
+            Log.e("KaraokeRepository", "Karaoke queue failed", e)
+            CrashLog.record(context, e)
+        },
+    )
     private val dir = File(context.filesDir, "karaoke").apply { mkdirs() }
     private val work = File(context.cacheDir, "karaoke-work").apply { mkdirs() }
     val models = ModelStore(context)
@@ -121,7 +130,8 @@ class KaraokeRepository(
         try {
             ContextCompat.startForegroundService(context, Intent(context, KaraokeService::class.java))
         } catch (e: Exception) {
-            // Started from the background: work on anyway, without the notification.
+            // Not allowed now (e.g. started from the background): work on anyway, without the notification.
+            Log.w("KaraokeRepository", "Couldn't start the karaoke service", e)
         }
         scope.launch { runQueue() }
     }
