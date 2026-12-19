@@ -19,6 +19,25 @@ import java.nio.channels.FileChannel
 object AudioDecoder {
     private const val TIMEOUT_US = 10_000L
 
+    /** Loudest sample kept: far above full scale, so only nonsense is cut. */
+    private const val MAX_LEVEL = 4f
+
+    /** More broken samples than this share and the file is reported as unreadable. */
+    private const val MAX_BAD_SHARE = 0.001
+
+    /** Turns stray NaN or infinity into silence, and counts them. */
+    private class Cleaner {
+        var bad = 0L
+        var total = 0L
+
+        fun clean(v: Float): Float {
+            total++
+            if (v.isFinite()) return v.coerceIn(-MAX_LEVEL, MAX_LEVEL)
+            bad++
+            return 0f
+        }
+    }
+
     /**
      * Decodes [uri] into [out]. [onProgress] gets 0..1; [checkCancelled] throws to stop.
      * Mono is copied to both sides; past two channels, the first two are kept.
@@ -35,19 +54,15 @@ object AudioDecoder {
             val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
             val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
             try {
-                // Float output keeps the full resolution of hi-res files; decoders that can't give it get their default.
-                val wanted = extractor.getTrackFormat(trackIndex).apply {
-                    setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
-                }
-                try {
-                    codec.configure(wanted, null, null, 0)
-                } catch (e: Exception) {
-                    codec.reset()
-                    codec.configure(format, null, null, 0)
-                }
+                // The decoder's own output format (16-bit on nearly every phone). Asking for float output
+                // instead isn't honoured the same way everywhere, and a mismatch reads as broken samples.
+                codec.configure(format, null, null, 0)
                 codec.start()
                 return BufferedOutputStream(out.outputStream(), 1 shl 18).use { sink ->
-                    run(extractor, codec, format, sink, durationUs, onProgress, checkCancelled)
+                    val cleaner = Cleaner()
+                    run(extractor, codec, format, sink, cleaner, durationUs, onProgress, checkCancelled).also {
+                        if (cleaner.bad > cleaner.total * MAX_BAD_SHARE) throw IOException("This phone couldn't decode the song cleanly.")
+                    }
                 }.let { (rate, frames) -> FilePcmSource(out, rate, frames) }
             } finally {
                 runCatching { codec.stop() }
@@ -64,6 +79,7 @@ object AudioDecoder {
         codec: MediaCodec,
         input: MediaFormat,
         sink: BufferedOutputStream,
+        cleaner: Cleaner,
         durationUs: Long,
         onProgress: (Float) -> Unit,
         checkCancelled: () -> Unit,
@@ -109,7 +125,7 @@ object AudioDecoder {
                 }
                 val buf = codec.getOutputBuffer(o)!!
                 buf.position(info.offset).limit(info.offset + info.size)
-                frames += write(buf.slice().order(ByteOrder.nativeOrder()), encoding, channels, sink, bytes)
+                frames += write(buf.slice().order(ByteOrder.nativeOrder()), encoding, channels, sink, bytes, cleaner)
                 codec.releaseOutputBuffer(o, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
             }
@@ -120,7 +136,7 @@ object AudioDecoder {
     }
 
     /** Writes one output buffer as interleaved stereo floats; returns the frames written. */
-    private fun write(buf: ByteBuffer, encoding: Int, channels: Int, sink: BufferedOutputStream, out: ByteBuffer): Int {
+    private fun write(buf: ByteBuffer, encoding: Int, channels: Int, sink: BufferedOutputStream, out: ByteBuffer, cleaner: Cleaner): Int {
         val bytesPerSample = when (encoding) {
             AudioFormat.ENCODING_PCM_FLOAT, AudioFormat.ENCODING_PCM_32BIT -> 4
             AudioFormat.ENCODING_PCM_24BIT_PACKED -> 3
@@ -140,8 +156,8 @@ object AudioDecoder {
             else -> buf.getShort(index * 2) / 32768f
         }
         for (f in 0 until frames) {
-            val l = sample(f * channels)
-            val r = if (channels > 1) sample(f * channels + 1) else l
+            val l = cleaner.clean(sample(f * channels))
+            val r = if (channels > 1) cleaner.clean(sample(f * channels + 1)) else l
             if (out.remaining() < 8) {
                 sink.write(out.array(), 0, out.position())
                 out.clear()
