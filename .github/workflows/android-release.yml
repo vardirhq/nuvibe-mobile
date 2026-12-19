@@ -1,13 +1,15 @@
 name: Android Release
 
+# Publish a release on GitHub (with a new tag such as v1.2.3) and this builds the signed APK and AAB
+# from that tag and attaches them to the release. Run it by hand to rebuild the files for a release
+# that already exists.
 on:
-  push:
-    tags:
-      - "v*.*.*"
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
-      version:
-        description: "Release version, e.g. 1.2.3"
+      tag:
+        description: "Tag of an existing release, e.g. v1.2.3"
         required: true
         type: string
 
@@ -15,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-release-${{ github.ref }}
+  group: android-release-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -23,11 +25,14 @@ jobs:
     name: Build signed release
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: refs/tags/${{ env.TAG }}
           fetch-depth: 0
 
       - name: Set up JDK 17
@@ -52,14 +57,10 @@ jobs:
         id: version
         shell: bash
         run: |
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          else
-            VERSION="${{ inputs.version }}"
-          fi
+          VERSION="${TAG#v}"
 
           if [[ ! "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid version: ${VERSION}"
+            echo "The tag must be a version such as v1.2.3, not ${TAG}"
             exit 1
           fi
 
@@ -120,12 +121,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Create GitHub Release
-        if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
-          files: |
-            release/*.apk
-            release/*.aab
-            release/SHA256SUMS.txt
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${TAG}" release/*.apk release/*.aab release/SHA256SUMS.txt --clobber --repo "${{ github.repository }}"
