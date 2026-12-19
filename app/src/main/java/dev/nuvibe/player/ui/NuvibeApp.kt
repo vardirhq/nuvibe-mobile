@@ -94,8 +94,6 @@ fun NuvibeApp(vm: NuvibeViewModel) {
             }
         }
 
-        CrashReportDialog()
-
         val audioPermissionName = if (Build.VERSION.SDK_INT >= 33) {
             Manifest.permission.READ_MEDIA_AUDIO
         } else {

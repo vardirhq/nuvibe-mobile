@@ -26,7 +26,6 @@ class NuvibeApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        CrashLog.install(this)
         container = AppContainer(this)
         container.playerController.initialize()
     }
