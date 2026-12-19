@@ -1,5 +1,6 @@
 package dev.nuvibe.player.ui.player
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,15 +18,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -36,7 +35,6 @@ import dev.nuvibe.player.data.lyrics.LyricsState
 import dev.nuvibe.player.playback.PlayerUiState
 import dev.nuvibe.player.ui.components.clickableNoRipple
 import dev.nuvibe.player.ui.theme.NuvibeTheme
-import kotlin.math.roundToInt
 
 /** The lyrics view: synced lines that follow the song (tap one to jump there), or plain text. */
 @Composable
@@ -65,7 +63,7 @@ fun LyricsStage(
 
 /**
  * The playback position, moved on smoothly between the player's updates
- * (they come twice a second), so the karaoke sweep doesn't jump.
+ * (they come twice a second), so a line lights up when it's sung, not up to half a second late.
  */
 @Composable
 private fun smoothPosition(playerState: PlayerUiState): State<Long> {
@@ -91,8 +89,9 @@ private fun SyncedLyrics(
     modifier: Modifier,
 ) {
     val colors = NuvibeTheme.colors
-    val position by smoothPosition(playerState)
-    val current = lyrics.lineAt(position)
+    val position = smoothPosition(playerState)
+    // Read the position here, not in the list, so the lyrics redraw only when the line changes.
+    val current by remember(lyrics) { derivedStateOf { lyrics.lineAt(position.value) } }
     val list = rememberLazyListState()
     LaunchedEffect(current) {
         // Keep the line being sung a little above the middle.
@@ -109,25 +108,19 @@ private fun SyncedLyrics(
             val size = if (karaoke) (if (isCurrent) 27.sp else 21.sp) else (if (isCurrent) 23.sp else 19.sp)
             val text = line.text.ifBlank { "♪" }
             val base = TextStyle(fontSize = size, fontWeight = FontWeight.Bold, lineHeight = size * 1.25)
-            val style = when {
-                isCurrent -> base.copy(color = colors.text)
-                i < current -> base.copy(color = colors.text3)
-                else -> base.copy(color = colors.text2.copy(alpha = 0.7f))
-            }
-            // In karaoke, the sung part of the line fills in with the accent, letter by letter, across wrapped lines too.
-            val shown = if (isCurrent && karaoke && line.text.isNotBlank()) {
-                val end = lyrics.synced.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 4_000)
-                val f = ((position - line.timeMs).toFloat() / (end - line.timeMs).coerceAtLeast(1)).coerceIn(0f, 1f)
-                buildAnnotatedString {
-                    append(text)
-                    addStyle(SpanStyle(color = colors.accent), 0, (f * text.length).roundToInt())
-                }
-            } else {
-                AnnotatedString(text)
-            }
+            // In karaoke, the line being sung lights up in the accent color, a line at a time.
+            val color by animateColorAsState(
+                when {
+                    isCurrent && karaoke -> colors.accent
+                    isCurrent -> colors.text
+                    i < current -> colors.text3
+                    else -> colors.text2.copy(alpha = 0.7f)
+                },
+                label = "lyricColor",
+            )
             Text(
-                shown,
-                style = style,
+                text,
+                style = base.copy(color = color),
                 textAlign = if (karaoke) TextAlign.Center else TextAlign.Start,
                 modifier = Modifier
                     .fillMaxWidth()
