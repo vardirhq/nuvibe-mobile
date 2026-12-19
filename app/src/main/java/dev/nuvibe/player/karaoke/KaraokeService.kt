@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -41,7 +42,7 @@ class KaraokeService : Service() {
                 description = "Progress while Nuvibe removes vocals"
             },
         )
-        goForeground()
+        if (!goForeground()) return
         scope.launch {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
             repository.state.sample(1_000).collectLatest { state ->
@@ -62,13 +63,25 @@ class KaraokeService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun goForeground() {
+    /**
+     * Shows the progress notification as a foreground service. If the system refuses (its rules on
+     * foreground services differ between versions and makers), the split carries on without it rather
+     * than taking the app down: while music plays, the playback service keeps the app alive anyway.
+     */
+    private fun goForeground(): Boolean {
         val type = when {
             Build.VERSION.SDK_INT >= 35 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
             Build.VERSION.SDK_INT >= 29 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             else -> 0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION, build(repository.state.value), type)
+        return try {
+            ServiceCompat.startForeground(this, NOTIFICATION, build(repository.state.value), type)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't show karaoke progress as a foreground service", e)
+            stopSelf()
+            false
+        }
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
@@ -115,6 +128,7 @@ class KaraokeService : Service() {
     }
 
     companion object {
+        private const val TAG = "KaraokeService"
         private const val CHANNEL = "karaoke"
         private const val NOTIFICATION = 4242
         private const val ACTION_STOP = "dev.nuvibe.player.karaoke.STOP"
