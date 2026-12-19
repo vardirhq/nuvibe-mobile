@@ -9,7 +9,6 @@ import dev.nuvibe.stems.OrtSegmentModel
 import dev.nuvibe.stems.ResampledSource
 import dev.nuvibe.stems.Separator
 import android.util.Log
-import dev.nuvibe.player.CrashLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +42,6 @@ class KaraokeRepository(
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e ->
             Log.e("KaraokeRepository", "Karaoke queue failed", e)
-            CrashLog.record(context, e)
         },
     )
     private val dir = File(context.filesDir, "karaoke").apply { mkdirs() }
