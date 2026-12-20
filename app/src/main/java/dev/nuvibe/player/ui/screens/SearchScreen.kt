@@ -186,7 +186,7 @@ private fun BrowseTile(album: Album, modifier: Modifier = Modifier, onClick: () 
             .clip(RoundedCornerShape(18.dp))
             .clickableNoRipple(onClick),
     ) {
-        AlbumArt(album.albumArtUri, album.title, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(18.dp))
+        AlbumArt(album.albumArtUri, album.title, fallbackUris = album.artUris, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(18.dp))
         Box(
             Modifier
                 .fillMaxSize()

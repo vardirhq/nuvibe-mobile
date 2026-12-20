@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import dev.nuvibe.player.data.model.AlbumGrouping
 import dev.nuvibe.player.data.model.Library
 import dev.nuvibe.player.data.model.Track
 import dev.nuvibe.player.data.model.buildLibrary
@@ -87,15 +88,20 @@ class MediaStoreScanner(private val context: Context) {
 
             while (c.moveToNext()) {
                 val id = c.getLong(idCol)
-                val albumId = c.getLong(albumIdCol)
+                // MediaStore's own album id: still what its album-art URIs are keyed on.
+                val mediaStoreAlbumId = c.getLong(albumIdCol)
                 val artist = c.getString(artistCol).clean("Unknown artist")
+                val folder = folderOf(c.getString(dataCol))
+                if (AlbumGrouping.isPhoneTune(artist, folder)) continue
+                val album = c.getString(albumCol).clean(AlbumGrouping.UNKNOWN_ALBUM)
+                val albumArtist = if (albumArtistCol >= 0 && !c.isNull(albumArtistCol)) c.getString(albumArtistCol).orEmpty() else ""
                 val rawTrack = if (c.isNull(trackCol)) 0 else c.getInt(trackCol)
                 out += Track(
                     id = id,
                     title = c.getString(titleCol).clean("Unknown title"),
                     artist = artist,
-                    album = c.getString(albumCol).clean("Unknown album"),
-                    albumId = albumId,
+                    album = album,
+                    albumId = AlbumGrouping.albumId(album, albumArtist, artist, folder),
                     // ARTIST_ID isn't reliably queryable below API 30; derive a stable id from the name.
                     artistId = artist.lowercase().hashCode().toLong(),
                     durationMs = c.getLong(durCol),
@@ -103,10 +109,10 @@ class MediaStoreScanner(private val context: Context) {
                     trackNumber = if (rawTrack > 1000) rawTrack % 1000 else rawTrack,
                     year = if (c.isNull(yearCol)) 0 else c.getInt(yearCol),
                     uri = ContentUris.withAppendedId(collection, id),
-                    albumArtUri = ContentUris.withAppendedId(albumArtBase, albumId),
+                    albumArtUri = ContentUris.withAppendedId(albumArtBase, mediaStoreAlbumId),
                     dateAddedSec = c.getLong(dateCol),
-                    folder = folderOf(c.getString(dataCol)),
-                    albumArtist = if (albumArtistCol >= 0 && !c.isNull(albumArtistCol)) c.getString(albumArtistCol).orEmpty() else "",
+                    folder = folder,
+                    albumArtist = albumArtist,
                     genre = if (genreCol >= 0 && !c.isNull(genreCol)) c.getString(genreCol).orEmpty() else "",
                 )
             }

@@ -98,7 +98,7 @@ fun AlbumDetailScreen(
                         .padding(horizontal = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    AlbumArt(album.albumArtUri, album.title, modifier = Modifier.size(200.dp), shape = RoundedCornerShape(24.dp))
+                    AlbumArt(album.albumArtUri, album.title, fallbackUris = album.artUris, modifier = Modifier.size(200.dp), shape = RoundedCornerShape(24.dp))
                     Spacer(Modifier.height(16.dp))
                     Text(album.title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = colors.text, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(

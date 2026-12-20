@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -30,7 +34,11 @@ fun AlbumArt(
     seed: String,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(16.dp),
+    /** More covers to try, in order, when [artUri] has none (an album's other tracks). */
+    fallbackUris: List<Uri> = emptyList(),
 ) {
+    val candidates = remember(artUri, fallbackUris) { (listOfNotNull(artUri) + fallbackUris).distinct() }
+    var index by remember(candidates) { mutableIntStateOf(0) }
     Box(
         modifier = modifier
             .clip(shape)
@@ -48,10 +56,11 @@ fun AlbumArt(
                     ),
                 ),
         )
-        if (artUri != null) {
+        val current = candidates.getOrNull(index)
+        if (current != null) {
             SubcomposeAsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .data(artUri)
+                    .data(current)
                     .crossfade(true)
                     .build(),
                 contentDescription = null,
@@ -60,6 +69,7 @@ fun AlbumArt(
                 // On error, render nothing so the gradient beneath shows through.
                 error = {},
                 loading = {},
+                onError = { if (index < candidates.lastIndex) index++ },
             )
         }
     }

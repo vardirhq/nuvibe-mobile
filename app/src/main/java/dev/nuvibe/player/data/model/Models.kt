@@ -33,6 +33,8 @@ data class Album(
     val trackCount: Int,
     val albumArtUri: Uri?,
     val trackIds: List<Long>,
+    /** Every distinct cover its tracks offer, to try in turn when one has no art. */
+    val artUris: List<Uri> = listOfNotNull(albumArtUri),
 )
 
 /** An artist aggregated from albums/tracks. */
@@ -113,8 +115,9 @@ private fun buildAlbums(tracks: List<Track>): List<Album> =
                 artist = group.dominantArtist(),
                 year = group.maxOf { it.year },
                 trackCount = group.size,
-                albumArtUri = head.albumArtUri,
+                albumArtUri = ordered.firstNotNullOfOrNull { it.albumArtUri },
                 trackIds = ordered.map { it.id },
+                artUris = ordered.mapNotNull { it.albumArtUri }.distinct(),
             )
         }
         .sortedBy { it.title.lowercase() }

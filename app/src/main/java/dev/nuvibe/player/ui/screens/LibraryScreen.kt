@@ -266,7 +266,7 @@ private fun AlbumGridCell(album: Album, modifier: Modifier = Modifier, onOpen: (
                 .fillMaxWidth()
                 .aspectRatio(1f),
         ) {
-            AlbumArt(album.albumArtUri, album.title, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(18.dp))
+            AlbumArt(album.albumArtUri, album.title, fallbackUris = album.artUris, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(18.dp))
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
