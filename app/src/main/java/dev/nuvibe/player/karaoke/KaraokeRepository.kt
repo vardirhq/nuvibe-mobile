@@ -90,6 +90,22 @@ class KaraokeRepository(
         if (_state.value.current?.trackId == trackId) currentJob?.cancel()
     }
 
+    /** Stops every listed track that's queued or splitting. */
+    fun cancel(trackIds: Collection<Long>) {
+        val ids = trackIds.toSet()
+        _state.update { it.copy(queue = it.queue - ids) }
+        if (_state.value.current?.trackId in ids) currentJob?.cancel()
+    }
+
+    /** Forgets that [trackId] failed, without trying again. */
+    fun dismissFailed(trackId: Long) = _state.update { it.copy(failed = it.failed - trackId) }
+
+    /** Queues every track that failed to split again. */
+    fun retryFailed() {
+        val lib = music.library.value
+        enqueue(_state.value.failed.keys.mapNotNull { lib.track(it) })
+    }
+
     fun cancelAll() {
         _state.update { it.copy(queue = emptyList()) }
         currentJob?.cancel()

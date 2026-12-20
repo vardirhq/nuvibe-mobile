@@ -1,5 +1,6 @@
 package dev.nuvibe.player.karaoke
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -30,7 +31,12 @@ import kotlinx.coroutines.launch
  */
 class KaraokeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val repository by lazy { (application as NuvibeApplication).container.karaokeRepository }
+    private val container by lazy { (application as NuvibeApplication).container }
+    private val repository by lazy { container.karaokeRepository }
+
+    /** Songs finished while this service ran, for the "ready" note when the queue empties. */
+    private var finishedCount = 0
+    private var lastFinishedTitle: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -44,10 +50,17 @@ class KaraokeService : Service() {
         )
         if (!goForeground()) return
         scope.launch {
+            repository.finished.collect { id ->
+                finishedCount++
+                lastFinishedTitle = container.musicRepository.library.value.track(id)?.title
+            }
+        }
+        scope.launch {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
             repository.state.sample(1_000).collectLatest { state ->
                 if (!state.busy) {
                     ServiceCompat.stopForeground(this@KaraokeService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    notifyReady(manager)
                     stopSelf()
                 } else if (NotificationManagerCompat.from(this@KaraokeService).areNotificationsEnabled()) {
                     manager.notify(NOTIFICATION, build(state))
@@ -95,6 +108,39 @@ class KaraokeService : Service() {
         super.onDestroy()
     }
 
+    /**
+     * Says the queue is done, if songs were made and the app isn't on screen
+     * (there, a toast says it as each one finishes).
+     */
+    private fun notifyReady(manager: NotificationManager) {
+        val count = finishedCount
+        finishedCount = 0
+        if (count == 0 || appOnScreen()) return
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return
+        val text = if (count == 1) lastFinishedTitle?.let { "“$it” is ready to sing." } ?: "1 song is ready to sing."
+        else "$count songs are ready to sing."
+        val open = PendingIntent.getActivity(
+            this, 2, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        manager.notify(
+            READY_NOTIFICATION,
+            NotificationCompat.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_karaoke)
+                .setContentTitle("Karaoke ready")
+                .setContentText(text)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    private fun appOnScreen(): Boolean {
+        val info = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(info)
+        return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
+
     private fun build(state: KaraokeState): Notification {
         val job = state.current
         val waiting = state.queue.size
@@ -131,6 +177,7 @@ class KaraokeService : Service() {
         private const val TAG = "KaraokeService"
         private const val CHANNEL = "karaoke"
         private const val NOTIFICATION = 4242
+        private const val READY_NOTIFICATION = 4243
         private const val ACTION_STOP = "dev.nuvibe.player.karaoke.STOP"
     }
 }

@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Lyrics lookup (LRCLIB) and the one-time download of the karaoke vocals model. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To warn before the karaoke model downloads over mobile data. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Removing vocals runs in a foreground service, so it carries on while other music plays. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,12 +38,15 @@ import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import dev.nuvibe.player.data.ScanState
 import dev.nuvibe.player.data.model.Track
+import dev.nuvibe.player.ui.components.LocalKaraokeState
 import dev.nuvibe.player.ui.components.MiniPlayer
 import dev.nuvibe.player.ui.components.NuvibeBackground
 import dev.nuvibe.player.ui.components.NuvibeBottomBar
 import dev.nuvibe.player.ui.components.NuvibeLogo
 import dev.nuvibe.player.ui.components.Tab
 import dev.nuvibe.player.ui.components.clickableNoRipple
+import dev.nuvibe.player.ui.player.KaraokeIntroDialog
+import dev.nuvibe.player.ui.player.KaraokeQueueSheet
 import dev.nuvibe.player.ui.player.NowPlayingScreen
 import dev.nuvibe.player.ui.player.TrackActionsSheet
 import dev.nuvibe.player.ui.screens.AlbumDetailScreen
@@ -120,6 +124,12 @@ fun NuvibeApp(vm: NuvibeViewModel) {
         var openAlbumId by remember { mutableStateOf<Long?>(null) }
         var actionsTrack by remember { mutableStateOf<Track?>(null) }
         var editTrack by remember { mutableStateOf<Track?>(null) }
+        var showKaraokeQueue by remember { mutableStateOf(false) }
+        // A karaoke action waiting on the first-time explanation (and its model download).
+        var karaokeAfterIntro by remember { mutableStateOf<(() -> Unit)?>(null) }
+        val withKaraokeModel: (() -> Unit) -> Unit = { action ->
+            if (karaoke.modelDownloaded || karaoke.busy) action() else karaokeAfterIntro = action
+        }
 
         // Route the system/gesture back button through the in-app navigation
         // stack instead of letting it close the app on the first press.
@@ -145,6 +155,7 @@ fun NuvibeApp(vm: NuvibeViewModel) {
             }).distinctBy { it.id }.take(10)
         }
 
+        CompositionLocalProvider(LocalKaraokeState provides karaoke) {
         Box(Modifier.fillMaxSize()) {
             NuvibeBackground {
                 Column(Modifier.fillMaxSize()) {
@@ -204,7 +215,7 @@ fun NuvibeApp(vm: NuvibeViewModel) {
                                     karaoke = karaoke,
                                     karaokeTitle = { rawLibrary.track(it)?.title },
                                     onSetLyricsOnline = vm::setLyricsOnline,
-                                    onStopKaraoke = vm::cancelAllKaraoke,
+                                    onOpenKaraokeQueue = { showKaraokeQueue = true },
                                     onDeleteKaraokeVersions = vm::deleteAllKaraokeVersions,
                                     onDeleteKaraokeModel = vm::deleteKaraokeModel,
                                 )
@@ -257,7 +268,9 @@ fun NuvibeApp(vm: NuvibeViewModel) {
                         },
                         onTrackLongPress = { actionsTrack = it },
                         karaoke = karaoke,
-                        onPrepareKaraoke = { vm.prepareKaraoke(album.trackIds) },
+                        onPrepareKaraoke = { withKaraokeModel { vm.prepareKaraoke(album.trackIds) } },
+                        onStopKaraoke = { vm.cancelKaraoke(album.trackIds) },
+                        onSingKaraoke = { vm.singAlbum(album); showPlayer = true },
                     )
                 }
             }
@@ -285,6 +298,7 @@ fun NuvibeApp(vm: NuvibeViewModel) {
                         karaoke = karaoke,
                         onSetKaraoke = vm::setKaraokeMode,
                         onPrepareKaraoke = vm::prepareKaraoke,
+                        onOpenKaraokeQueue = { showKaraokeQueue = true },
                     )
                 }
             }
@@ -303,7 +317,7 @@ fun NuvibeApp(vm: NuvibeViewModel) {
                     onHideTrack = { vm.setTrackHidden(track.id, true) },
                     onEditMetadata = { editTrack = track },
                     karaoke = karaoke,
-                    onPrepareKaraoke = { vm.prepareKaraoke(listOf(track.id)) },
+                    onPrepareKaraoke = { withKaraokeModel { vm.prepareKaraoke(listOf(track.id)) } },
                     onCancelKaraoke = { vm.cancelKaraoke(track.id) },
                     onDeleteKaraoke = { vm.deleteKaraokeVersion(track) },
                 )
@@ -326,10 +340,31 @@ fun NuvibeApp(vm: NuvibeViewModel) {
                 }
             }
 
+            if (showKaraokeQueue) {
+                KaraokeQueueSheet(
+                    karaoke = karaoke,
+                    trackOf = { rawLibrary.track(it) },
+                    onCancel = vm::cancelKaraoke,
+                    onStopAll = vm::cancelAllKaraoke,
+                    onRetry = { vm.prepareKaraoke(listOf(it)) },
+                    onRetryAll = vm::retryFailedKaraoke,
+                    onDismissFailed = vm::dismissFailedKaraoke,
+                    onDismiss = { showKaraokeQueue = false },
+                )
+            }
+
+            karaokeAfterIntro?.let { action ->
+                KaraokeIntroDialog(
+                    onConfirm = { karaokeAfterIntro = null; action() },
+                    onDismiss = { karaokeAfterIntro = null },
+                )
+            }
+
             // Splash
             AnimatedVisibility(visible = showSplash, enter = fadeIn(), exit = fadeOut()) {
                 SplashScreen(onFinished = { showSplash = false })
             }
+        }
         }
     }
 }

@@ -1,5 +1,6 @@
 package dev.nuvibe.player.ui.player
 
+import android.net.ConnectivityManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -33,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -69,6 +71,7 @@ fun KaraokePanel(
     queueToPrepare: Int,
     onPrepareQueue: () -> Unit,
     onRetry: () -> Unit,
+    onOpenQueue: () -> Unit,
 ) {
     val colors = NuvibeTheme.colors
     val job = karaoke.current?.takeIf { it.trackId == track.id }
@@ -112,14 +115,31 @@ fun KaraokePanel(
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
-        if (queueToPrepare > 0) {
-            Text(
-                if (queueToPrepare == 1) "Get the next song ready too" else "Get the next $queueToPrepare songs ready too",
-                color = colors.accent,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 8.dp).clickableNoRipple(onPrepareQueue),
-            )
+        val others = karaoke.queue.size + (if (karaoke.current != null && job == null) 1 else 0)
+        if (queueToPrepare > 0 || others > 0 || karaoke.failed.isNotEmpty()) {
+            Row(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (queueToPrepare > 0) {
+                    Text(
+                        if (queueToPrepare == 1) "Get the next song ready too" else "Get the next $queueToPrepare ready too",
+                        color = colors.accent,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickableNoRipple(onPrepareQueue),
+                    )
+                }
+                // The whole queue, to see what's waiting, take songs off or retry failed ones.
+                Text(
+                    buildString {
+                        append("Queue")
+                        if (others > 0) append(" · $others waiting")
+                        if (karaoke.failed.isNotEmpty()) append(" · ${karaoke.failed.size} failed")
+                    },
+                    color = colors.text2,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickableNoRipple(onOpenQueue),
+                )
+            }
         }
     }
 }
@@ -165,6 +185,10 @@ private fun Working(job: KaraokeJob) {
 /** Asked once, the first time karaoke is turned on, before the model is downloaded. */
 @Composable
 fun KaraokeIntroDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val metered = remember {
+        context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: false
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Mic, null) },
@@ -174,6 +198,12 @@ fun KaraokeIntroDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
                 Text("Nuvibe takes the vocals out of your songs, right on this phone. Your music is never uploaded.")
                 Text("The first time, it downloads the vocals model (${ModelStore.APPROX_MB} MB). Each song takes a few minutes once, and is kept afterwards.")
                 Text("Meanwhile a quick filter turns the lead vocal down, and the song switches to the clean version by itself when it's ready.")
+                if (metered) {
+                    Text(
+                        "You're on mobile data: the ${ModelStore.APPROX_MB} MB download will count against it. Wi-Fi is better if you can wait.",
+                        color = NuvibeTheme.colors.accent,
+                    )
+                }
             }
         },
         confirmButton = { TextButton(onConfirm) { Text("Turn on") } },

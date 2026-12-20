@@ -11,9 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -43,7 +43,7 @@ fun KaraokeSettings(
     karaoke: KaraokeState,
     karaokeTitle: (Long) -> String?,
     onSetLyricsOnline: (Boolean) -> Unit,
-    onStop: () -> Unit,
+    onOpenQueue: () -> Unit,
     onDeleteVersions: () -> Unit,
     onDeleteModel: () -> Unit,
 ) {
@@ -56,13 +56,21 @@ fun KaraokeSettings(
             divider = true,
             onToggle = onSetLyricsOnline,
         )
-        karaoke.current?.let { job ->
+        val job = karaoke.current
+        if (job != null || karaoke.queue.isNotEmpty() || karaoke.failed.isNotEmpty()) {
+            // The queue sheet has Stop, per-song removal and retries.
             val more = karaoke.queue.size
+            val failed = karaoke.failed.size
             ActionRow(
-                Icons.Rounded.Stop,
-                "Removing vocals · ${karaokeTitle(job.trackId) ?: job.title}",
-                KaraokeText.phase(job) + if (more > 0) " · $more more queued · tap to stop all" else " · tap to stop",
-                onClick = onStop,
+                Icons.AutoMirrored.Rounded.QueueMusic,
+                if (job != null) "Removing vocals · ${karaokeTitle(job.trackId) ?: job.title}" else "Karaoke queue",
+                buildString {
+                    if (job != null) append(KaraokeText.phase(job))
+                    if (more > 0) { if (isNotEmpty()) append(" · "); append("$more waiting") }
+                    if (failed > 0) { if (isNotEmpty()) append(" · "); append("$failed failed") }
+                    append(" · tap to see the queue")
+                },
+                onClick = onOpenQueue,
             )
             Divider()
         }

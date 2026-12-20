@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Immutable snapshot of everything the UI needs to render playback. */
@@ -74,6 +75,15 @@ class PlayerController(
         }, ContextCompat.getMainExecutor(context))
         // A split that finishes while its track is playing takes over at once.
         scope.launch { karaoke.finished.collect { applyKaraoke(force = true) } }
+        // Karaoke mode stays on across restarts, as the person left it.
+        // Set without applying: the next state sync does that, and won't start a split until playback does.
+        scope.launch {
+            if (settingsRepository.karaokeMode.first()) {
+                _state.value = _state.value.copy(karaokeMode = true)
+                lastKaraokeTrackId = null
+                updateVocalFilter(controller?.currentMediaItem)
+            }
+        }
     }
 
     fun release() {
@@ -183,6 +193,7 @@ class PlayerController(
     fun setKaraokeMode(on: Boolean) {
         if (_state.value.karaokeMode == on) return
         _state.value = _state.value.copy(karaokeMode = on)
+        scope.launch { settingsRepository.setKaraokeMode(on) }
         applyKaraoke(force = true)
         updateVocalFilter(controller?.currentMediaItem)
     }
@@ -199,11 +210,13 @@ class PlayerController(
         val index = c.currentMediaItemIndex
         val id = item.mediaId.toLongOrNull() ?: return
         if (!force && id == lastKaraokeTrackId) return
-        lastKaraokeTrackId = id
         val lib = musicRepository.library.value
         val track = lib.track(id) ?: return
+        val file = if (_state.value.karaokeMode) karaoke.instrumental(track) else null
+        // A song only restored at launch isn't split until it plays, unless karaoke was just turned on.
+        if (!force && _state.value.karaokeMode && file == null && !c.playWhenReady) return
+        lastKaraokeTrackId = id
         if (_state.value.karaokeMode) {
-            val file = karaoke.instrumental(track)
             when {
                 file != null && !item.isInstrumental -> swap(c, index, track.toMediaItem(Uri.fromFile(file)))
                 file == null -> {

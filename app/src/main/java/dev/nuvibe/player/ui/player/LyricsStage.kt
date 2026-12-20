@@ -41,7 +41,6 @@ import dev.nuvibe.player.ui.theme.NuvibeTheme
 fun LyricsStage(
     state: LyricsState,
     playerState: PlayerUiState,
-    karaoke: Boolean,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -49,7 +48,7 @@ fun LyricsStage(
         is LyricsState.Found -> {
             val lyrics = state.lyrics
             when {
-                lyrics.isSynced -> SyncedLyrics(lyrics, playerState, karaoke, onSeek, modifier)
+                lyrics.isSynced -> SyncedLyrics(lyrics, playerState, onSeek, modifier)
                 !lyrics.plain.isNullOrBlank() -> PlainLyrics(lyrics.plain, modifier)
                 else -> Message("♪", "This track is instrumental.", null, modifier)
             }
@@ -84,7 +83,6 @@ private fun smoothPosition(playerState: PlayerUiState): State<Long> {
 private fun SyncedLyrics(
     lyrics: Lyrics,
     playerState: PlayerUiState,
-    karaoke: Boolean,
     onSeek: (Long) -> Unit,
     modifier: Modifier,
 ) {
@@ -101,17 +99,16 @@ private fun SyncedLyrics(
         modifier.fillMaxSize(),
         state = list,
         contentPadding = PaddingValues(vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(if (karaoke) 14.dp else 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         itemsIndexed(lyrics.synced) { i, line ->
             val isCurrent = i == current
-            val size = if (karaoke) (if (isCurrent) 27.sp else 21.sp) else (if (isCurrent) 23.sp else 19.sp)
+            val size = if (isCurrent) 23.sp else 19.sp
             val text = line.text.ifBlank { "♪" }
             val base = TextStyle(fontSize = size, fontWeight = FontWeight.Bold, lineHeight = size * 1.25)
-            // In karaoke, the line being sung lights up in the accent color, a line at a time.
+            // The line being sung lights up in the text color; the same with karaoke on or off.
             val color by animateColorAsState(
                 when {
-                    isCurrent && karaoke -> colors.accent
                     isCurrent -> colors.text
                     i < current -> colors.text3
                     else -> colors.text2.copy(alpha = 0.7f)
@@ -121,7 +118,6 @@ private fun SyncedLyrics(
             Text(
                 text,
                 style = base.copy(color = color),
-                textAlign = if (karaoke) TextAlign.Center else TextAlign.Start,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickableNoRipple { onSeek(line.timeMs) },

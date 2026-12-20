@@ -181,6 +181,16 @@ class NuvibeViewModel(
 
     fun cancelKaraoke(trackId: Long) = karaoke.cancel(trackId)
     fun cancelAllKaraoke() = karaoke.cancelAll()
+    fun cancelKaraoke(trackIds: List<Long>) = karaoke.cancel(trackIds)
+    fun retryFailedKaraoke() = karaoke.retryFailed()
+    fun dismissFailedKaraoke(trackId: Long) = karaoke.dismissFailed(trackId)
+
+    /** Turns karaoke on and plays [album] from the top. */
+    fun singAlbum(album: Album) {
+        // Album first: the controller takes the new queue at once, so karaoke applies to its songs.
+        playAlbum(album)
+        setKaraokeMode(true)
+    }
     fun deleteKaraokeVersion(track: Track) = karaoke.delete(track)
     fun deleteAllKaraokeVersions() = karaoke.deleteAll()
     fun deleteKaraokeModel() = karaoke.deleteModel()
