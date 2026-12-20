@@ -123,7 +123,7 @@ class NuvibeViewModel(
     }
 
     fun rescan() {
-        viewModelScope.launch { musicRepository.refresh() }
+        viewModelScope.launch { musicRepository.refresh(indexNewFiles = true) }
     }
 
     private suspend fun restoreLastSession() {

@@ -7,6 +7,7 @@ import android.provider.MediaStore
 import dev.nuvibe.player.data.model.Library
 import dev.nuvibe.player.data.model.Track
 import dev.nuvibe.player.data.model.buildLibrary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -17,8 +18,25 @@ import kotlinx.coroutines.withContext
 class MediaStoreScanner(private val context: Context) {
 
     private val albumArtBase: Uri = Uri.parse("content://media/external/audio/albumart")
+    private val indexer = MediaIndexer(context)
 
-    suspend fun scan(): Library = withContext(Dispatchers.IO) {
+    /**
+     * Reads the library. With [indexNewFiles], first has the system index audio
+     * files it hasn't seen yet, in the music folders and in [knownFolders].
+     */
+    suspend fun scan(
+        indexNewFiles: Boolean = false,
+        knownFolders: Collection<String> = emptyList(),
+    ): Library = withContext(Dispatchers.IO) {
+        if (indexNewFiles) {
+            try {
+                indexer.indexNewFiles(knownFolders)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Indexing is best effort: still show what MediaStore already has.
+            }
+        }
         buildLibrary(queryTracks())
     }
 

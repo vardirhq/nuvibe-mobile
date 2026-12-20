@@ -33,10 +33,18 @@ class MusicRepository(context: Context) {
     private val _scanState = MutableStateFlow(ScanState.IDLE)
     val scanState: StateFlow<ScanState> = _scanState.asStateFlow()
 
-    suspend fun refresh() = scanMutex.withLock {
+    /**
+     * Re-reads the library. [indexNewFiles] first has the system index songs it
+     * hasn't picked up yet (new downloads, copied files), which takes longer.
+     */
+    suspend fun refresh(indexNewFiles: Boolean = false) = scanMutex.withLock {
         _scanState.value = ScanState.SCANNING
-        _library.value = scanner.scan()
-        _scanState.value = ScanState.READY
+        try {
+            val knownFolders = _library.value.tracks.mapTo(HashSet()) { it.folder }
+            _library.value = scanner.scan(indexNewFiles, knownFolders)
+        } finally {
+            _scanState.value = ScanState.READY
+        }
     }
 
     /** Writes [edit] to [uri], rescanning the library on success. */
