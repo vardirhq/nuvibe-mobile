@@ -4,6 +4,8 @@ package dev.nuvibe.player.karaoke
 data class KaraokeState(
     /** Tracks with a vocal-free version saved on the device. */
     val ready: Set<Long> = emptySet(),
+    /** Of those, the ones whose vocals were kept too, so a guide vocal can be mixed back in. */
+    val withGuide: Set<Long> = emptySet(),
     /** Tracks waiting, in order, after [current]. */
     val queue: List<Long> = emptyList(),
     val current: KaraokeJob? = null,

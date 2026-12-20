@@ -37,8 +37,11 @@ class Separator(private val model: SegmentModel) {
 
     private fun stride(): Int = ((1 - OVERLAP) * model.segment).toInt()
 
-    /** Writes the instrumental of `song` (at the model's 44.1 kHz) to `sink`. */
-    fun instrumental(song: PcmSource, sink: Sink, progress: Progress = Progress { _, _ -> }) {
+    /**
+     * Writes the instrumental of `song` (at the model's 44.1 kHz) to `sink`, and
+     * its vocals to `vocals` if given, in step: the two add up to the song.
+     */
+    fun instrumental(song: PcmSource, sink: Sink, vocals: Sink? = null, progress: Progress = Progress { _, _ -> }) {
         val total = song.length
         val segment = model.segment
         val stride = stride()
@@ -51,6 +54,8 @@ class Separator(private val model: SegmentModel) {
         val input = FloatArray(2 * segment)
         val songL = FloatArray(stride)
         val songR = FloatArray(stride)
+        val voiceL = FloatArray(stride)
+        val voiceR = FloatArray(stride)
         val count = segments(total)
         for (n in 0 until count) {
             val offset = n * stride
@@ -69,10 +74,13 @@ class Separator(private val model: SegmentModel) {
             song.read(offset, done, songL, songR)
             for (i in 0 until done) {
                 val w = accW[i]
-                songL[i] -= accL[i] / w * scale + mean
-                songR[i] -= accR[i] / w * scale + mean
+                voiceL[i] = accL[i] / w * scale + mean
+                voiceR[i] = accR[i] / w * scale + mean
+                songL[i] -= voiceL[i]
+                songR[i] -= voiceR[i]
             }
             sink.write(songL, songR, done)
+            vocals?.write(voiceL, voiceR, done)
             shift(accL, stride)
             shift(accR, stride)
             shift(accW, stride)

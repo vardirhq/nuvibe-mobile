@@ -273,7 +273,7 @@ private fun RecentAlbumCard(album: Album, onOpen: () -> Unit, onPlay: () -> Unit
             .clickableNoRipple(onOpen),
     ) {
         Box(Modifier.size(148.dp)) {
-            AlbumArt(album.albumArtUri, album.title, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(20.dp))
+            AlbumArt(album.albumArtUri, album.title, fallbackUris = album.artUris, modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(20.dp))
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)

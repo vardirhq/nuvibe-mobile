@@ -123,7 +123,7 @@ class NuvibeViewModel(
     }
 
     fun rescan() {
-        viewModelScope.launch { musicRepository.refresh() }
+        viewModelScope.launch { musicRepository.refresh(indexNewFiles = true) }
     }
 
     private suspend fun restoreLastSession() {
@@ -181,6 +181,22 @@ class NuvibeViewModel(
 
     fun cancelKaraoke(trackId: Long) = karaoke.cancel(trackId)
     fun cancelAllKaraoke() = karaoke.cancelAll()
+    fun cancelKaraoke(trackIds: List<Long>) = karaoke.cancel(trackIds)
+    fun setGuideVocal(level: Float, save: Boolean) = player.setGuideVocal(level, save)
+
+    /** Makes the song's karaoke version again, keeping its vocals for the guide vocal. */
+    fun remakeWithGuide(trackId: Long) {
+        musicRepository.library.value.track(trackId)?.let(karaoke::remakeWithGuide)
+    }
+    fun retryFailedKaraoke() = karaoke.retryFailed()
+    fun dismissFailedKaraoke(trackId: Long) = karaoke.dismissFailed(trackId)
+
+    /** Turns karaoke on and plays [album] from the top. */
+    fun singAlbum(album: Album) {
+        // Album first: the controller takes the new queue at once, so karaoke applies to its songs.
+        playAlbum(album)
+        setKaraokeMode(true)
+    }
     fun deleteKaraokeVersion(track: Track) = karaoke.delete(track)
     fun deleteAllKaraokeVersions() = karaoke.deleteAll()
     fun deleteKaraokeModel() = karaoke.deleteModel()

@@ -95,6 +95,9 @@ fun NowPlayingScreen(
     karaoke: KaraokeState,
     onSetKaraoke: (Boolean) -> Unit,
     onPrepareKaraoke: (List<Long>) -> Unit,
+    onOpenKaraokeQueue: () -> Unit,
+    onGuideVocal: (level: Float, save: Boolean) -> Unit,
+    onRemakeWithGuide: () -> Unit,
 ) {
     val colors = NuvibeTheme.colors
     var tab by remember { mutableStateOf(if (playerState.karaokeMode) NpTab.LYRICS else NpTab.BARS) }
@@ -196,10 +199,15 @@ fun NowPlayingScreen(
                                 queueToPrepare = upcoming.size,
                                 onPrepareQueue = { onPrepareKaraoke(upcoming) },
                                 onRetry = { onPrepareKaraoke(listOf(track.id)) },
+                                onOpenQueue = onOpenKaraokeQueue,
+                                guideAvailable = playerState.guideAvailable,
+                                guideVocal = playerState.guideVocal,
+                                onGuideVocal = onGuideVocal,
+                                onRemakeWithGuide = onRemakeWithGuide,
                             )
                             Spacer(Modifier.height(6.dp))
                         }
-                        LyricsStage(lyrics, playerState, playerState.karaokeMode, onSeek, Modifier.weight(1f))
+                        LyricsStage(lyrics, playerState, onSeek, Modifier.weight(1f))
                     }
                 }
             }

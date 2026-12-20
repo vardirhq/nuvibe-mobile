@@ -83,7 +83,7 @@ fun SettingsScreen(
     karaoke: KaraokeState,
     karaokeTitle: (Long) -> String?,
     onSetLyricsOnline: (Boolean) -> Unit,
-    onStopKaraoke: () -> Unit,
+    onOpenKaraokeQueue: () -> Unit,
     onDeleteKaraokeVersions: () -> Unit,
     onDeleteKaraokeModel: () -> Unit,
 ) {
@@ -161,7 +161,7 @@ fun SettingsScreen(
             karaoke = karaoke,
             karaokeTitle = karaokeTitle,
             onSetLyricsOnline = onSetLyricsOnline,
-            onStop = onStopKaraoke,
+            onOpenQueue = onOpenKaraokeQueue,
             onDeleteVersions = onDeleteKaraokeVersions,
             onDeleteModel = onDeleteKaraokeModel,
         )

@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.nuvibe.player.data.settings.SettingsRepository
@@ -41,17 +42,20 @@ class PlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .build()
 
-        // The quick karaoke filter goes into the audio path, ahead of the system's output.
+        // The guide-vocal mixer and the quick karaoke filter go into the audio path, ahead of the system's output.
+        // The mixer comes first: it turns a karaoke version's 4-channel stems stream into stereo.
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(VocalFilter()))
+                    .setAudioProcessors(arrayOf(GuideMixer(), VocalFilter()))
                     .build()
         }
 
         player = ExoPlayer.Builder(this, renderers)
+            // Plays karaoke versions with their vocals (see Stems) as well as ordinary files.
+            .setMediaSourceFactory(DefaultMediaSourceFactory(NuvibeDataSourceFactory(this)))
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)

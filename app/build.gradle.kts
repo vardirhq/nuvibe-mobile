@@ -26,6 +26,14 @@ android {
     }
 
     signingConfigs {
+        // One shared debug key, committed on purpose, so every debug APK (from CI or any
+        // machine) installs over the last one. It only signs the ".debug" app, never a release.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             val storeFilePath = providers.gradleProperty("NUVIBE_KEYSTORE_FILE").orNull
             if (!storeFilePath.isNullOrBlank()) {
@@ -48,6 +56,7 @@ android {
             )
         }
         debug {
+            signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }

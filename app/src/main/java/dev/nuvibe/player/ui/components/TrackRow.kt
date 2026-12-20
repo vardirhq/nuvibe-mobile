@@ -70,14 +70,18 @@ fun TrackRow(
             }
             Spacer(Modifier.size(13.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = track.title,
-                    color = if (isCurrent) colors.accent else colors.text,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = track.title,
+                        color = if (isCurrent) colors.accent else colors.text,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    KaraokeBadge(track.id)
+                }
                 Text(
                     text = subtitle,
                     color = colors.text2,
