@@ -24,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +50,7 @@ import dev.nuvibe.player.ui.components.EqualizerBars
 import dev.nuvibe.player.ui.components.clickableNoRipple
 import dev.nuvibe.player.ui.theme.NuvibeTheme
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /** Things to read while the vocals come out, one at a time. */
 private val waitingNotes = listOf(
@@ -72,6 +75,10 @@ fun KaraokePanel(
     onPrepareQueue: () -> Unit,
     onRetry: () -> Unit,
     onOpenQueue: () -> Unit,
+    guideAvailable: Boolean,
+    guideVocal: Float,
+    onGuideVocal: (level: Float, save: Boolean) -> Unit,
+    onRemakeWithGuide: () -> Unit,
 ) {
     val colors = NuvibeTheme.colors
     val job = karaoke.current?.takeIf { it.trackId == track.id }
@@ -85,17 +92,43 @@ fun KaraokePanel(
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         when {
-            playingInstrumental -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Mic, null, tint = colors.accent, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Text("Vocals off · your turn to sing", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                EqualizerBars(playing = true, color = colors.accent)
+            // First, so a version being remade (with its vocals) shows its progress while the old one plays.
+            job != null -> Working(job)
+            playingInstrumental -> Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Mic, null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        if (guideAvailable && guideVocal > 0f) "Guide vocal on · sing along" else "Vocals off · your turn to sing",
+                        color = colors.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    EqualizerBars(playing = true, color = colors.accent)
+                }
+                if (guideAvailable) {
+                    GuideSlider(guideVocal, onGuideVocal)
+                } else if (!karaoke.isPending(track.id)) {
+                    // Versions made before the guide vocal kept no vocals to mix back in.
+                    Text(
+                        "Add a guide vocal",
+                        color = colors.accent,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 8.dp).clickableNoRipple(onRemakeWithGuide),
+                    )
+                    Text(
+                        "Makes this song's karaoke version again, keeping the vocals to mix back in quietly.",
+                        color = colors.text3,
+                        fontSize = 12.sp,
+                    )
+                }
             }
             failed != null -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(failed, color = colors.text2, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 TextButton(onRetry) { Text("Try again") }
             }
-            job != null -> Working(job)
             karaoke.isPending(track.id) -> {
                 val ahead = karaoke.current?.title
                 Text("Up next for karaoke", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -141,6 +174,32 @@ fun KaraokePanel(
                 )
             }
         }
+    }
+}
+
+/** How loud the singer comes back in under the instrumental: off at the left, as sung at the right. */
+@Composable
+private fun GuideSlider(level: Float, onChange: (level: Float, save: Boolean) -> Unit) {
+    val colors = NuvibeTheme.colors
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Guide vocal", color = colors.text2, fontSize = 12.5.sp)
+        Slider(
+            value = level,
+            onValueChange = { onChange(it, false) },
+            onValueChangeFinished = { onChange(level, true) },
+            colors = SliderDefaults.colors(
+                thumbColor = colors.accent,
+                activeTrackColor = colors.accent,
+                inactiveTrackColor = colors.bar,
+            ),
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+        )
+        Text(
+            if (level == 0f) "Off" else "${(level * 100).roundToInt()}%",
+            color = colors.text2,
+            fontSize = 12.5.sp,
+            modifier = Modifier.width(34.dp),
+        )
     }
 }
 

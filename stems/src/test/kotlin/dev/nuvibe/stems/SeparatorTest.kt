@@ -57,6 +57,31 @@ class SeparatorTest {
     }
 
     @Test
+    fun theVocalsAndTheInstrumentalAddUpToTheSong() {
+        val model = ShareModel(segment = 8192, share = 0.3f)
+        val src = song(1.37)
+        val il = FloatArray(src.length)
+        val ir = FloatArray(src.length)
+        val vl = FloatArray(src.length)
+        val vr = FloatArray(src.length)
+        var at = 0
+        var vat = 0
+        Separator(model).instrumental(
+            src,
+            { a, b, n -> a.copyInto(il, at, 0, n); b.copyInto(ir, at, 0, n); at += n },
+            { a, b, n -> a.copyInto(vl, vat, 0, n); b.copyInto(vr, vat, 0, n); vat += n },
+        )
+        assertEquals(src.length, vat)
+        val sl = FloatArray(src.length)
+        val sr = FloatArray(src.length)
+        src.read(0, src.length, sl, sr)
+        for (i in 0 until src.length) {
+            assertEquals(sl[i], il[i] + vl[i], 1e-5f)
+            assertEquals(sr[i], ir[i] + vr[i], 1e-5f)
+        }
+    }
+
+    @Test
     fun aSongShorterThanOneSegmentStillComesOutWhole() {
         val model = ShareModel(segment = 343_980, share = 1f)
         val src = song(0.5)

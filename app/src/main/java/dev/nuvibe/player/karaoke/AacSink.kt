@@ -13,18 +13,19 @@ import kotlin.math.roundToInt
  * Encodes the instrumental to AAC in an .m4a file as it arrives: at 256 kbps
  * a four-minute song takes about 8 MB, a sixth of a WAV.
  */
-class AacSink(private val file: File, private val sampleRate: Int) : Separator.Sink {
+class AacSink(private val file: File, private val sampleRate: Int, private val bitRate: Int = BIT_RATE) : Separator.Sink {
     private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
     private val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
     private val info = MediaCodec.BufferInfo()
     private var track = -1
     private var framesIn = 0L
     private var finished = false
+    private var released = false
 
     init {
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 2).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-            setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
+            setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 1 shl 16)
         }
         codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -70,6 +71,9 @@ class AacSink(private val file: File, private val sampleRate: Int) : Separator.S
 
     /** Stops without finishing, e.g. when the split is cancelled; the caller deletes the file. */
     fun release() {
+        // Safe to call twice: a finished sink is released again if its partner fails afterwards.
+        if (released) return
+        released = true
         runCatching { codec.stop() }
         codec.release()
         if (track >= 0 && finished) muxer.stop()

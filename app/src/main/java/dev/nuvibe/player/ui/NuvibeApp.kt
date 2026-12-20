@@ -299,6 +299,8 @@ fun NuvibeApp(vm: NuvibeViewModel) {
                         onSetKaraoke = vm::setKaraokeMode,
                         onPrepareKaraoke = vm::prepareKaraoke,
                         onOpenKaraokeQueue = { showKaraokeQueue = true },
+                        onGuideVocal = vm::setGuideVocal,
+                        onRemakeWithGuide = { vm.remakeWithGuide(track.id) },
                     )
                 }
             }

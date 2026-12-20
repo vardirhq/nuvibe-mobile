@@ -68,6 +68,15 @@ class KaraokeRepository(
     /** The saved vocal-free version of [track], if there is one. */
     fun instrumental(track: Track): File? = file(track).takeIf { it.exists() }
 
+    /** The vocals kept alongside [track]'s version (made since the guide vocal), if any. */
+    fun vocals(track: Track): File? = vocalsFile(track).takeIf { it.exists() && instrumental(track) != null }
+
+    /** Makes [track]'s karaoke version again, now keeping its vocals for the guide vocal. */
+    fun remakeWithGuide(track: Track) {
+        delete(track)
+        enqueue(listOf(track), first = true)
+    }
+
     /**
      * Queues tracks to split. With [first], they go ahead of the queue (the
      * song playing now, then the next one); otherwise they join the end.
@@ -114,6 +123,7 @@ class KaraokeRepository(
     /** Deletes [track]'s saved version. */
     fun delete(track: Track) {
         file(track).delete()
+        vocalsFile(track).delete()
         refreshSaved()
     }
 
@@ -130,12 +140,20 @@ class KaraokeRepository(
     }
 
     private fun file(track: Track) = File(dir, "${track.id}-${track.durationMs}.m4a")
+    private fun vocalsFile(track: Track) = File(dir, "${track.id}-${track.durationMs}$VOCALS_SUFFIX")
 
     private fun refreshSaved() {
         val files = dir.listFiles()?.filter { it.name.endsWith(".m4a") }.orEmpty()
-        val ready = files.mapNotNull { it.name.substringBefore('-').toLongOrNull() }.toSet()
+        val (vocals, versions) = files.partition { it.name.endsWith(VOCALS_SUFFIX) }
+        val ready = versions.mapNotNull { it.name.substringBefore('-').toLongOrNull() }.toSet()
+        val withGuide = vocals.mapNotNull { it.name.substringBefore('-').toLongOrNull() }.filterTo(HashSet()) { it in ready }
         _state.update {
-            it.copy(ready = ready, savedBytes = files.sumOf { f -> f.length() }, modelDownloaded = models.downloaded() != null)
+            it.copy(
+                ready = ready,
+                withGuide = withGuide,
+                savedBytes = files.sumOf { f -> f.length() },
+                modelDownloaded = models.downloaded() != null,
+            )
         }
     }
 
@@ -198,6 +216,7 @@ class KaraokeRepository(
     private suspend fun split(track: Track) {
         val decoded = File(work, "${track.id}.f32")
         val part = File(work, "${track.id}.m4a")
+        val vocalsPart = File(work, "${track.id}$VOCALS_SUFFIX")
         try {
             val model = models.ensure { done, total ->
                 progress(KaraokeJob.Phase.DOWNLOADING_MODEL, done.toFloat() / total)
@@ -218,23 +237,34 @@ class KaraokeRepository(
                 val song = if (pcm.sampleRate == ModelStore.SAMPLE_RATE) pcm else ResampledSource(pcm, ModelStore.SAMPLE_RATE)
                 val separator = Separator(network)
                 val sink = AacSink(part, ModelStore.SAMPLE_RATE)
+                // The vocals go through the same encoder, so the two stay in step sample for sample.
+                val vocalsSink = AacSink(vocalsPart, ModelStore.SAMPLE_RATE, VOCALS_BIT_RATE)
                 var ok = false
                 try {
                     progress(KaraokeJob.Phase.REMOVING_VOCALS, 0f)
                     val started = System.currentTimeMillis()
-                    separator.instrumental(song, sink) { done, total ->
+                    separator.instrumental(song, sink, vocalsSink) { done, total ->
                         ctx.ensureActive()
                         val perSegment = (System.currentTimeMillis() - started) / done
                         progress(KaraokeJob.Phase.REMOVING_VOCALS, done.toFloat() / total, perSegment * (total - done))
                     }
                     progress(KaraokeJob.Phase.SAVING, 1f)
                     sink.finish()
+                    vocalsSink.finish()
                     ok = true
                 } finally {
-                    if (!ok) sink.release()
+                    if (!ok) {
+                        sink.release()
+                        vocalsSink.release()
+                    }
                 }
             }
-            if (!part.renameTo(file(track))) error("Couldn't save the karaoke version.")
+            // Vocals first: a version is only "ready" once its instrumental is in place.
+            vocalsPart.renameTo(vocalsFile(track))
+            if (!part.renameTo(file(track))) {
+                vocalsFile(track).delete()
+                error("Couldn't save the karaoke version.")
+            }
             refreshSaved()
             _finished.tryEmit(track.id)
         } catch (e: CancellationException) {
@@ -248,6 +278,13 @@ class KaraokeRepository(
         } finally {
             decoded.delete()
             part.delete()
+            vocalsPart.delete()
         }
+    }
+
+    private companion object {
+        const val VOCALS_SUFFIX = ".vocals.m4a"
+        /** The vocals are only ever mixed in quietly, so they need less than the instrumental's 256 kbps. */
+        const val VOCALS_BIT_RATE = 128_000
     }
 }

@@ -36,6 +36,10 @@ data class PlayerUiState(
     val karaokeMode: Boolean = false,
     /** The current item is playing its vocal-free version. */
     val playingInstrumental: Boolean = false,
+    /** That version carries its vocals, so the guide vocal can be turned up. */
+    val guideAvailable: Boolean = false,
+    /** How loud the guide vocal plays, 0 (off) to 1 (as sung). */
+    val guideVocal: Float = 0f,
 ) {
     val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
@@ -76,6 +80,11 @@ class PlayerController(
         // A split that finishes while its track is playing takes over at once.
         scope.launch { karaoke.finished.collect { applyKaraoke(force = true) } }
         // Karaoke mode stays on across restarts, as the person left it.
+        scope.launch {
+            val level = settingsRepository.guideVocal.first()
+            GuideMixer.level = level
+            _state.value = _state.value.copy(guideVocal = level)
+        }
         // Set without applying: the next state sync does that, and won't start a split until playback does.
         scope.launch {
             if (settingsRepository.karaokeMode.first()) {
@@ -198,6 +207,17 @@ class PlayerController(
         updateVocalFilter(controller?.currentMediaItem)
     }
 
+    /**
+     * Sets how loud the guide vocal plays under a karaoke version: heard at once.
+     * [save] keeps it for next time (when the slider is let go, not on every move).
+     */
+    fun setGuideVocal(level: Float, save: Boolean) {
+        val clamped = level.coerceIn(0f, 1f)
+        GuideMixer.level = clamped
+        _state.value = _state.value.copy(guideVocal = clamped)
+        if (save) scope.launch { settingsRepository.setGuideVocal(clamped) }
+    }
+
     /** The quick filter turns the vocal down in karaoke mode until the AI version takes over. */
     private fun updateVocalFilter(playing: MediaItem?) {
         VocalFilter.enabled = _state.value.karaokeMode && playing != null && !playing.isInstrumental
@@ -213,12 +233,15 @@ class PlayerController(
         val lib = musicRepository.library.value
         val track = lib.track(id) ?: return
         val file = if (_state.value.karaokeMode) karaoke.instrumental(track) else null
+        // With its vocals kept, the version plays through Stems so the guide vocal can be mixed in.
+        val wanted = file?.let { inst -> karaoke.vocals(track)?.let { Stems.uri(inst, it) } ?: Uri.fromFile(inst) }
         // A song only restored at launch isn't split until it plays, unless karaoke was just turned on.
         if (!force && _state.value.karaokeMode && file == null && !c.playWhenReady) return
         lastKaraokeTrackId = id
         if (_state.value.karaokeMode) {
             when {
-                file != null && !item.isInstrumental -> swap(c, index, track.toMediaItem(Uri.fromFile(file)))
+                // Also when the version was remade (now with its vocals) while it played.
+                wanted != null && item.instrumentalUri != wanted.toString() -> swap(c, index, track.toMediaItem(wanted))
                 file == null -> {
                     val next = (index + 1).takeIf { it < c.mediaItemCount }
                         ?.let { lib.track(c.getMediaItemAt(it).mediaId.toLongOrNull() ?: -1) }
@@ -259,6 +282,7 @@ class PlayerController(
             repeatMode = c.repeatMode,
             queueTrackIds = queue,
             playingInstrumental = current?.isInstrumental == true,
+            guideAvailable = current?.hasGuide == true,
         )
         persist(trackId)
         applyKaraoke()

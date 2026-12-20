@@ -47,7 +47,7 @@ jobs:
         run: |
           # A rising version code, so each debug APK installs as an update of the last.
           export ORG_GRADLE_PROJECT_VERSION_CODE=$(git rev-list --count HEAD)
-          ./gradlew assembleDebug lintDebug testDebugUnitTest --stacktrace
+          ./gradlew assembleDebug lintDebug testDebugUnitTest :stems:test --stacktrace
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
